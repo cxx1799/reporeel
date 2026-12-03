@@ -22,8 +22,8 @@ export function generateOutline(snapshot:Snapshot,analysis:Analysis,options:Opti
  const points:Outline['points']=[
   {id:'intro',kind:'intro',title:clip(`${name} 项目速览`,28),summary:`今天介绍开源项目 ${name}。内容基于固定版本的仓库资料，不代表实际运行演示。`,claimIds:ref('purpose')},
   {id:'purpose',kind:'purpose',title:'它解决什么问题',summary:purposeText(obs('purpose')),claimIds:ref('purpose')},
-  {id:'usage',kind:'usage',title:'如何开始了解和使用',summary:obs('usage')?'文档提供了安装示例。这里仅展示命令，不执行安装；使用前要核对环境要求。':'本次资料没有提取到明确安装步骤。开始使用前，需要查阅项目的完整文档。',claimIds:ref('usage')},
-  {id:'code',kind:options.audience==='stakeholder'?'workflow':'code',title:options.audience==='beginner'?'从一个源码片段认识项目':'源码中的关键定义',summary:!obs('api')?'本次没有提取到可靠的源码定义。不展示未经确认的代码，还需要补充资料。':options.audience==='developer'?'接着查看一个能够定位的源码定义。片段来自固定提交，不代表全部接口或完整调用关系。':'源码片段可以帮助我们认识项目。这里展示结构线索，不把它当成已经运行成功的结果。',claimIds:ref('api')},
+  {id:'usage',kind:'usage',title:'如何开始了解和使用',summary:obs('usage')?'文档提供了命令示例。这里仅展示原文，不执行安装；使用前要核对环境要求。':'本次资料没有提取到明确使用命令。开始使用前，需要查阅项目的完整文档。',claimIds:ref('usage')},
+  {id:'code',kind:options.audience==='stakeholder'?'workflow':'code',title:options.audience==='beginner'?'从一个源码片段认识项目':'源码中的关键片段',summary:!obs('api')?'本次没有提取到可靠的源码依据。不展示未经确认的代码，还需要补充资料。':options.audience==='developer'?'接着查看一个能够定位的源码片段。片段来自固定提交，不代表全部接口或完整调用关系。':'源码片段可以帮助我们认识项目。这里展示结构线索，不把它当成已经运行成功的结果。',claimIds:ref('api')},
   {id:'workflow',kind:'workflow',title:'按照依据理解项目',summary:'可以按说明、配置和源码的顺序继续阅读。每个结论都应回到原文，区分事实与推断。',claimIds:ref('structure')},
   {id:'limits',kind:'limits',title:'使用前，还要确认什么',summary:'最后保留几个限制：没有运行测试，采样不覆盖全部模块。性能、兼容性与实际效果仍需验证。',claimIds:[]},
  ];

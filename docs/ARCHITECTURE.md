@@ -62,3 +62,7 @@ GET /api/projects/:id/artifacts：下载对应版本输出。
 ## 国内模型增量
 
 2026-12-03：增加本机 /api/settings/cloud 配置入口和 studio rewrite 动作。Qwen Plus 基于 M2 证据生成结构化口语大纲，写入新 revision；CosyVoice HTTP SSE 整段语音与字词时间戳接入原 M1 渲染。storage/private 保存权限受限密钥、计费锁及费用预留记录。真实 API 质量尚待配置密钥验证；详见 DOMESTIC_MODELS.md。数据库/队列仍未迁移。
+
+## 多语言仓库增量
+
+2026-12-03：采集不再要求 metadata.language 为 Python。分类覆盖常见源码与构建清单，未知后缀或无后缀文本在 UTF-8、NUL 和容量检查后也可读取。Python 保留语法解析，其他源码提供有行号的原文节选。package.json、Cargo.toml、go.mod 增加配置证据提取；其余清单明确标注未完整解析。大目录改为固定提交下的限额遍历，coverage.treeComplete=false 和 warnings 披露不完整范围；历史快照没有此字段仍兼容。详见 MULTILANGUAGE.md。

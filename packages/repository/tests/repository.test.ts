@@ -12,11 +12,11 @@ const source='class Console:\n    """Render output."""\n    pass\n';
 const fixtures:Record<string,string>={'README.md':readme,'pyproject.toml':config,'src/demo/main.py':source};
 const tree=Object.entries(fixtures).map(([path,text])=>({path,type:'blob',mode:'100644',sha:'2'.repeat(40),size:Buffer.byteLength(text)}));
 const json=(data:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers});
-function mockClient(overrides:{private?:boolean;language?:string;truncated?:boolean;raw?:Record<string,string>}={}){
+function mockClient(overrides:{private?:boolean;language?:string|null;truncated?:boolean;raw?:Record<string,string>}={}){
  const calls:{url:string;init?:RequestInit}[]=[];
  const client=new GithubClient(async(url,init)=>{
   calls.push({url,init});
-  if(url==='https://api.github.com/repos/acme/demo')return json({private:overrides.private??false,language:overrides.language??'Python',default_branch:'main',description:'demo'});
+  if(url==='https://api.github.com/repos/acme/demo')return json({private:overrides.private??false,language:overrides.language===undefined?'Python':overrides.language,default_branch:'main',description:'demo'});
   if(url.includes('/commits/'))return json({sha});
   if(url.includes('/git/trees/'))return json({truncated:overrides.truncated??false,tree});
   const prefix=`https://raw.githubusercontent.com/acme/demo/${sha}/`;
@@ -47,8 +47,8 @@ test('all content is pinned to one SHA and token only goes to API',async()=>{
  for(const call of calls){const headers=call.init?.headers as Record<string,string>;assert.equal(headers.Authorization,call.url.startsWith('https://api.github.com')?'Bearer test-token-not-a-real-secret':undefined);assert.equal(call.init?.redirect,'manual');}
  assert.ok(data.documents.every(d=>d.url.includes(`/blob/${sha}/`)));
 });
-test('private repositories, unsupported languages and truncated trees fail explicitly',async()=>{
- for(const [override,code] of [[{private:true},'PRIVATE_REPOSITORY'],[{language:'JavaScript'},'UNSUPPORTED_LANGUAGE'],[{truncated:true},'TREE_TRUNCATED']] as const){await assert.rejects(collectRepository('https://github.com/acme/demo',{client:mockClient(override).client}),(e:unknown)=>e instanceof RepositoryError&&e.code===code);}
+test('private repositories remain blocked after removing language restrictions',async()=>{
+ for(const [override,code] of [[{private:true},'PRIVATE_REPOSITORY']] as const){await assert.rejects(collectRepository('https://github.com/acme/demo',{client:mockClient(override).client}),(e:unknown)=>e instanceof RepositoryError&&e.code===code);}
 });
 test('rate limits provide retry time without exposing token',async()=>{
  const client=new GithubClient(async()=>json({},403,{'x-ratelimit-remaining':'0','x-ratelimit-reset':'2000000000'}),'hidden-key');
@@ -119,4 +119,31 @@ test('Python grammar distinguishes real definitions from strings, comments and n
  const {topLevelDefinitions}=await import('../src/python');
  const text='"""\nclass Fake: pass\n"""\n# def pretend(): pass\nclass Console:\n    class Nested: pass\n\n@decorator\ndef render():\n    pass\n';
  const result=topLevelDefinitions(text);assert.deepEqual(result.definitions.map(d=>d.name),['Console','render']);assert.equal(result.definitions[0].startLine,5);assert.equal(result.hasErrors,false);
+});
+
+
+test('all primary languages, mixed and documentation-only repositories pass collection',async()=>{
+ for(const language of ['TypeScript','JavaScript','Go','Rust','Java','C++','Ruby','PHP','C#','Haskell','Unknown Language',null]){
+  const data=verifySnapshot(await collectRepository('https://github.com/acme/demo',{client:mockClient({language}).client}));assert.equal(data.repository.language,language);assert.equal(data.documents.length,3);
+ }
+});
+test('common manifests, unfamiliar languages and extensionless text are eligible; generated and secrets are skipped',()=>{
+ for(const p of ['package.json','Cargo.toml','go.mod','pom.xml','build.gradle.kts','app.csproj','Gemfile','pubspec.yaml'])assert.equal(classify(p),'config',p);
+ for(const p of ['src/main.ts','src/App.vue','src/lib.rs','src/main.go','src/App.java','src/main.cpp','src/lib.hs','src/main.unknownlang','scripts/start'])assert.equal(classify(p),'source',p);
+ assert.equal(classify('README'),'readme');assert.equal(classify('README.zh-CN.md'),'readme');assert.equal(classify('guide.adoc'),'docs');assert.equal(classify('LICENSE-MIT'),'docs');assert.equal(classify('examples/web/package.json'),'example');assert.equal(classify('_examples/router/main.go'),'example');
+ for(const p of ['.npmrc','.pypirc','id_ed25519','go.sum','package-lock.json','Cargo.lock','target/main.rs','src/app.min.js','movie.mp4','font.woff2','.nvim.lua','router_test.go','src/main.test.ts'])assert.equal(classify(p),undefined,p);
+});
+test('truncated or large repository trees use bounded traversal and disclose the incomplete inventory',async()=>{
+ const {client}=mockClient({truncated:true});const data=verifySnapshot(await collectRepository('https://github.com/acme/demo',{client}));assert.equal(data.coverage.treeComplete,false);assert.ok(data.coverage.warnings.some(w=>w.includes('不是完整目录')));assert.equal(data.documents.length,3);
+});
+test('large tree traversal pins files to the original commit and limits directory requests',async()=>{
+ let count=0;const raw='A document describing a repository in an arbitrary programming language.';
+ const client=new GithubClient(async(url)=>{
+  if(url.endsWith('/repos/acme/demo'))return json({private:false,language:'TypeScript',default_branch:'main',description:null});
+  if(url.includes('/commits/'))return json({sha});
+  if(url.includes('?recursive=1'))return json({truncated:false,tree:Array.from({length:5001},(_,i)=>({path:`file${i}.ts`,type:'blob',mode:'100644',sha,size:30}))});
+  if(url.includes('/git/trees/')){count++;return json({tree:[{path:'README.md',type:'blob',mode:'100644',sha,size:100},...Array.from({length:25},(_,i)=>({path:`src${i}`,type:'tree',mode:'040000',sha:'2'.repeat(40)}))]});}
+  assert.ok(url.includes('/'+sha+'/'));return new Response(raw);
+ });
+ const result=await collectRepository('https://github.com/acme/demo',{client,limits:{maxFiles:3}});assert.equal(count,20);assert.equal(result.coverage.treeComplete,false);assert.ok(result.documents.length>0);verifySnapshot(result);
 });

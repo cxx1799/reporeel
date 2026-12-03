@@ -4,7 +4,7 @@ import { collectRepository,extractAnalysis,analyzeWithModel,verifySnapshot,verif
 import { arg,root,writeJson,assertEmptyOutput } from '../../video/scripts/common';
 const started=performance.now();
 try{
- const url=arg('--url','');if(!url)throw new RepositoryError('INVALID_URL','使用 --url https://github.com/owner/repo 指定公开 Python 仓库。');
+ const url=arg('--url','');if(!url)throw new RepositoryError('INVALID_URL','使用 --url https://github.com/owner/repo 指定公开 GitHub 仓库（不限主语言）。');
  const provider=arg('--provider','extractive');if(!['extractive','openai-compatible'].includes(provider))throw new RepositoryError('INVALID_PROVIDER','未知分析模式。');
  if(provider!=='extractive'&&!process.argv.includes('--allow-model-call'))throw new RepositoryError('MODEL_OPT_IN','模型调用需显式添加 --allow-model-call；请先确认服务、费用和资料发送范围。');
  const output=path.resolve(root,arg('--out','storage/repositories/'+Date.now()));

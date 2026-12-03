@@ -10,7 +10,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 ![Stage: Early Preview](https://img.shields.io/badge/stage-early_preview-b8ed79?style=flat-square)
 ![Output: 1080p MP4](https://img.shields.io/badge/output-1080p_MP4-8db7ff?style=flat-square)
-![Input: Public Python Repos](https://img.shields.io/badge/input-public_Python_repos-f0ca72?style=flat-square)
+![Input: Public GitHub Repos](https://img.shields.io/badge/input-public_GitHub_repos-f0ca72?style=flat-square)
 
 [效果展示](#效果展示) · [快速开始](#快速开始) · [使用教程](#使用教程) · [国内模型配置](docs/DOMESTIC_MODELS.md) · [反馈建议](https://github.com/cxx1799/reporeel/issues)
 
@@ -20,9 +20,9 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 **GitHub 链接 → 来源分析 → 大纲与旁白 → 分镜编辑 → 确认 → MP4 + 字幕 + 来源记录**
 
-适合给自己的开源项目做介绍、准备技术分享，或把一个值得推荐的 Python 工具讲给同事听。
+适合给自己的开源项目做介绍、准备技术分享，或把一个值得推荐的开发工具讲给同事听。
 
-> **当前是早期预览版。** 已跑通公开 Python 仓库到 1080p 视频的本机流程，支持中文旁白和 16:9 画面。完整导出已在 macOS 验证；云端千问与 CosyVoice 已接入，但真实付费效果尚待配置密钥后验证。
+> **当前是早期预览版。** 已跑通公开 GitHub 仓库到 1080p 视频的本机流程，仓库采集现已取消主语言限制，支持中文旁白和 16:9 画面。完整导出已在 macOS 验证；云端千问与 CosyVoice 已接入，但真实付费效果尚待配置密钥后验证。
 
 ## 效果展示
 
@@ -44,7 +44,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 | 能力 | 你能得到什么 |
 | --- | --- |
-| **读取公开 Python 仓库** | 采集 README、配置和部分源码，固定 commit SHA；不安装或运行输入仓库 |
+| **读取各语言公开仓库** | 采集 README、配置和部分源码，固定 commit SHA；不安装或运行输入仓库 |
 | **让讲解有依据** | 查看文件、行号和原文引用，区分事实、推断与未知项 |
 | **生成中文脚本** | 无密钥使用模板大纲；配置百炼后用千问生成口语旁白和独立画面说明 |
 | **编辑分镜** | 修改标题与旁白、上传真实图片、调整镜头顺序，预览文字 / 图片 / 代码 / 流程图 |
@@ -110,7 +110,7 @@ storage/first-demo/
 
 ### 从 GitHub 链接生成视频
 
-1. **导入仓库**：在网页输入公开 Python 仓库，例如 `https://github.com/pallets/click`，点击“读取并分析”。
+1. **导入仓库**：在网页输入任意主语言的公开仓库，例如 `https://github.com/pallets/click`，点击“读取并分析”。
 2. **检查资料**：查看用途、安装示例、依赖和源码观察，展开原文引用核对。
 3. **生成大纲**：在“视频创作工作台”选择听众和 30 / 60 / 90 秒目标；生成大纲，修改后保存。
 4. **生成分镜**：选择镜头，修改标题、旁白、画面说明和要点。旁白每行最多 30 字，可用“自动分句”整理。
@@ -145,12 +145,14 @@ npm run repo:verify -- --job repositories/my-click
 
 这一步导出固定版本资料与分析结果；网页负责后续大纲、分镜编辑和视频生成。[仓库分析说明 →](docs/M2_USAGE.md)
 
+支持 TypeScript / JavaScript、Python、Go、Rust、Java、C/C++ 等语言，未知语言也可读取合规文本；这不代表每种语言都有语法级解析器。[采集范围与语言处理说明 →](docs/MULTILANGUAGE.md)
+
 ## 当前范围与常见问题
 
 <details>
 <summary><strong>支持任意网站、任意语言仓库或私有仓库吗？</strong></summary>
 
-当前入口限公开、中小型、Python 为主语言的 GitHub 仓库。任意网页、API 文档、私有仓库和大型 monorepo 全量分析尚未实现。输入资料只读，不执行其中代码或指令。
+当前支持 github.com 的公开仓库首页链接，不按主要编程语言拒绝仓库；也支持无主语言的纯文档仓库。常见清单提供专门提取，其他语言以说明、配置和源码节选为依据。大仓库按请求和文件额度采样，并明确显示不完整范围。任意网页、API 文档、私有仓库和大型 monorepo 全量分析尚未实现。输入资料只读，不执行其中代码或指令。
 
 </details>
 
@@ -186,7 +188,7 @@ npm run build
 技术栈：**Next.js · React · TypeScript · Zod · Remotion · FFmpeg**。当前以文件保存项目状态。
 
 - [x] 本机视频渲染、中文配音与字幕
-- [x] 公开 Python 仓库采集、固定版本来源与分析
+- [x] 各语言公开仓库采集、固定版本来源与分析
 - [x] 大纲、分镜编辑、素材上传与版本确认
 - [x] 国内模型接入、整段云端配音与费用预留检查
 - [ ] 持久化队列、重启恢复、取消与更完整的任务治理
