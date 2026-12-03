@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Storyboard,VideoTheme } from '@reporeel/storyboard';
+import type { Storyboard,VideoTheme,ScriptBudget } from '@reporeel/storyboard';
 export class StudioError extends Error{constructor(public code:string,message:string,public status=400){super(message);}}
 export const uuid=z.string().uuid();
 export const optionsSchema=z.object({audience:z.enum(['beginner','developer','stakeholder']).default('developer'),targetDurationSeconds:z.union([z.literal(30),z.literal(60),z.literal(90)]).default(60)}).strict();
@@ -11,8 +11,9 @@ export interface Draft {theme?:VideoTheme;schemaVersion:1;id:string;repositoryJo
 export interface Head {revision:number;approvedRevision:number|null;renderIds:string[]}
 export interface RenderJob{id:string;projectId:string;revision:number;state:'queued'|'preparing'|'rendering'|'verifying'|'completed'|'failed';message:string;progress:number;createdAt:string;finishedAt?:string;errorCode?:string;durationSeconds?:number;isStale?:boolean}
 export interface Evidence {id:string;text:string;kind:'fact'|'inference';citations:{path:string;url:string;startLine:number;endLine:number;quote:string}[]}
-export interface ProjectView {draft:Draft;approved:boolean;assets:(StudioAsset&{url:string;posterUrl?:string})[];mediaWarnings?:string[];evidence:Evidence[];renders:RenderJob[]}
+export interface ProjectView {scriptBudget:ScriptBudget;draft:Draft;approved:boolean;assets:(StudioAsset&{url:string;posterUrl?:string})[];mediaWarnings?:string[];evidence:Evidence[];renders:RenderJob[]}
 export const editSchema=z.discriminatedUnion('action',[
+ z.object({action:z.literal('duration'),expectedRevision:z.number().int().positive(),targetDurationSeconds:optionsSchema.shape.targetDurationSeconds.removeDefault()}).strict(),
  z.object({action:z.literal('outline'),expectedRevision:z.number().int().positive(),outline:outlineSchema}).strict(),
  z.object({action:z.literal('scenes'),expectedRevision:z.number().int().positive(),scenes:z.array(z.unknown()).min(1).max(20)}).strict(),
 ]);

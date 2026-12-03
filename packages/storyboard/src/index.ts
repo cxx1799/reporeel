@@ -44,3 +44,5 @@ export type Scene=z.infer<typeof sceneSchema>;
 export interface Caption { text:string; startFrame:number; endFrame:number }
 export interface PreparedScene { scene:Scene; startFrame:number; durationInFrames:number; audioPath:string; imagePath?:string; imageLabel?:string; videoPath?:string; visualDurationSeconds?:number; captions:Caption[] }
 export interface Manifest { theme?:VideoTheme; schemaVersion:1; title:string; revision:number; fps:number; width:number; height:number; durationInFrames:number; scenes:PreparedScene[]; provenanceLabel:string }
+
+export * from './budget';
