@@ -1,88 +1,205 @@
+<div align="center">
+
 # RepoReel
 
-把结构化项目资料、真实截图与旁白，制作成有来源依据的技术介绍视频。
+### 让好项目，被看懂。
 
-## 当前状态
+把 GitHub 仓库变成**有来源、能修改、带中文旁白的技术介绍视频**。
 
-**M1–M3 已接通：GitHub 仓库 → 分析 → 大纲 → 分镜编辑 → 确认 → 1080p 视频。**
+Turn GitHub repositories into source-backed technical explainer videos.
 
-网页支持公开 Python 仓库分析、带来源的大纲和分镜、旁白编辑、图片替换、顺序调整、确认与本机导出。已接入阿里云百炼 Qwen Plus 脚本与 CosyVoice v3 Flash 整段配音；在网页“国内模型设置”保存密钥后启用。未配置时保留无需密钥的模板与本机配音。真实付费效果尚待用户配置密钥后验证。数据库、持久化队列与恢复属于 M4。
+![Stage: Early Preview](https://img.shields.io/badge/stage-early_preview-b8ed79?style=flat-square)
+![Output: 1080p MP4](https://img.shields.io/badge/output-1080p_MP4-8db7ff?style=flat-square)
+![Input: Public Python Repos](https://img.shields.io/badge/input-public_Python_repos-f0ca72?style=flat-square)
 
-[国内模型配置](docs/DOMESTIC_MODELS.md) · [工作台使用说明](docs/M3_USAGE.md) · [M3 验收报告](docs/M3_REPORT.md) · [M2 使用说明](docs/M2_USAGE.md) · [M1 报告](docs/M1_REPORT.md)
+[效果展示](#效果展示) · [快速开始](#快速开始) · [使用教程](#使用教程) · [国内模型配置](docs/DOMESTIC_MODELS.md) · [反馈建议](https://github.com/cxx1799/reporeel/issues)
 
-## 环境
+</div>
 
-- Node.js 22.12+（npm 安装后项目自带 Node 22 二进制，避免改系统环境）与 npm。
-- FFmpeg 和 ffprobe，必须在 PATH 中。
-- Chromium/Chrome；macOS 默认使用已安装 Google Chrome。其他路径设置 BROWSER_EXECUTABLE；截图工具也可使用通过 `npx playwright install chromium` 安装的浏览器。
-- 示例本机中文配音需要 macOS 的 Tingting 声音。其他系统可配置国内 CosyVoice 配音（需密钥和 FFmpeg）。
-- 中文字体：macOS 使用苹方；Linux 需安装 Noto Sans CJK 字体。素材、字体与语音输出的使用须遵守相应授权。
+代码写好了，介绍项目时却还要整理文档、写讲稿、做画面、录配音。RepoReel 把这些工作连成一条可编辑的制作流程：
 
-## 安装与检查
+**GitHub 链接 → 来源分析 → 大纲与旁白 → 分镜编辑 → 确认 → MP4 + 字幕 + 来源记录**
+
+适合给自己的开源项目做介绍、准备技术分享，或把一个值得推荐的 Python 工具讲给同事听。
+
+> **当前是早期预览版。** 已跑通公开 Python 仓库到 1080p 视频的本机流程，支持中文旁白和 16:9 画面。完整导出已在 macOS 验证；云端千问与 CosyVoice 已接入，但真实付费效果尚待配置密钥后验证。
+
+## 效果展示
+
+### 从分镜到成片
+
+![RepoReel 实际导出视频的无声节选，展示开场、截图、代码和流程图四种布局](docs/assets/render-preview.gif)
+
+*以上为 M1 实际导出样片的 12 秒无声节选，按镜头拼接；原片为 68.6 秒，使用本机中文配音。素材展示 RepoReel 自身的界面与制作流程，不是外部项目的运行录屏，也不代表云端配音效果。*
+
+### 在网页里修改你的故事
+
+![RepoReel 当前视频工作台：镜头列表、静态预览、标题与旁白编辑](docs/assets/studio.png)
+
+*当前工作台实拍：选择镜头、修改旁白、调整画面，再确认并导出。示例基于 Click 的固定提交资料，画面预览不等于运行演示。*
+
+已经完成 **Click、Requests、Rich 三个公开仓库、四个成功视频版本**的端到端验证。M3 样片实际约 48–51 秒，均为 1920×1080 / 30 FPS，并通过完整解码和字幕时间轴检查。目标时长是参考值，实际时长随旁白变化。[查看验证记录 →](docs/M3_REPORT.md)
+
+## 可以做什么
+
+| 能力 | 你能得到什么 |
+| --- | --- |
+| **读取公开 Python 仓库** | 采集 README、配置和部分源码，固定 commit SHA；不安装或运行输入仓库 |
+| **让讲解有依据** | 查看文件、行号和原文引用，区分事实、推断与未知项 |
+| **生成中文脚本** | 无密钥使用模板大纲；配置百炼后用千问生成口语旁白和独立画面说明 |
+| **编辑分镜** | 修改标题与旁白、上传真实图片、调整镜头顺序，预览文字 / 图片 / 代码 / 流程图 |
+| **选择中文配音** | macOS 本机声音，或 CosyVoice 整段合成；云端支持男声、女声和语速设置 |
+| **导出可复用结果** | 1080p MP4、SRT 字幕、脚本与来源记录，方便发布和复核 |
+| **保留每次修改** | 修改产生新版本；旧视频保留，旧渲染任务不会覆盖新稿 |
+
+**来源与脚本一起交付。** 核心结论附带固定版本的资料引用，代码画面保留真实源码片段。引用检查不能替代事实审核，修改后的旁白仍需你确认。
+
+## 快速开始
+
+### 1. 准备环境
+
+| 依赖 | 要求 |
+| --- | --- |
+| Node.js | **22.12+**，以及 npm |
+| FFmpeg | `ffmpeg` 与 `ffprobe` 可从终端调用 |
+| 浏览器 | Google Chrome / Chromium；macOS 默认查找已安装的 Google Chrome |
+| 本机中文语音 | macOS 的 **Tingting**；或自行配置国内云端配音 |
+
+macOS 已安装 Homebrew 时，可用 `brew install ffmpeg` 安装 FFmpeg。当前不需要 PostgreSQL、Redis 或 Docker。
+
+### 2. 安装并启动
 
 ```sh
+git clone https://github.com/cxx1799/reporeel.git
+cd reporeel
 npm ci
 export PATH="$PWD/node_modules/.bin:$PATH"
-npm run typecheck
-npm test
-npm run build
-```
-
-npm 使用系统 Node 18 时可能给出版本警告；运行源码请使用上述项目 Node。不要升级或改动系统 Node。
-
-## 跑通示例
-
-首次需生成三张自有界面的实际截图。终端一：
-
-```sh
 npm run dev
 ```
 
-终端二（在项目根目录，设置相同 PATH）：
+打开 **[http://127.0.0.1:3000](http://127.0.0.1:3000)**。
+
+`PATH` 设置让后续命令使用项目自带的 Node 22。端口被占用时，运行 `npm run dev -- --port 3002`，再访问对应端口。完整视频流程目前以 macOS 为验证基准，Windows / Linux 尚未完成端到端验证。
+
+### 3. 不填密钥，先生成一个示例
+
+在项目根目录打开另一个终端：
 
 ```sh
-npm run demo:capture
-npm run video:prepare -- --out storage/my-video
-npm run video:stills -- --job my-video
-npm run video:render -- --job my-video
-npm run video:verify -- --job my-video
+export PATH="$PWD/node_modules/.bin:$PATH"
+npm run video:prepare -- --out storage/first-demo
+npm run video:render -- --job first-demo
+npm run video:verify -- --job first-demo
 ```
 
-输出：storage/my-video/video.mp4、captions.srt、sources.json、manifest.json、prepare-report.json、render-report.json。public/ 下是渲染用截图与配音。已有非空输出目录不会被覆盖；下次使用新目录名。
+示例使用已提供的手写分镜、项目自有界面截图和 macOS 本机配音，无供应商 API 调用费。结果在：
 
-## GitHub 仓库分析
+```text
+storage/first-demo/
+├── video.mp4            # 1080p 成片
+├── captions.srt         # 独立字幕
+├── sources.json         # 内容来源
+├── manifest.json        # 镜头与音频时间轴
+├── prepare-report.json  # 配音准备记录
+└── render-report.json   # 渲染记录
+```
+
+输出目录非空时不会覆盖；再次尝试请换一个目录名。这个示例保留 M1 阶段的讲解内容，用于验证本机渲染链路；要体验当前仓库分析与编辑，请继续下面的网页流程。
+
+## 使用教程
+
+### 从 GitHub 链接生成视频
+
+1. **导入仓库**：在网页输入公开 Python 仓库，例如 `https://github.com/pallets/click`，点击“读取并分析”。
+2. **检查资料**：查看用途、安装示例、依赖和源码观察，展开原文引用核对。
+3. **生成大纲**：在“视频创作工作台”选择听众和 30 / 60 / 90 秒目标；生成大纲，修改后保存。
+4. **生成分镜**：选择镜头，修改标题、旁白、画面说明和要点。旁白每行最多 30 字，可用“自动分句”整理。
+5. **加入素材**：上传有权使用的 PNG / JPEG 图片，用 ↑ / ↓ 调整顺序，再保存分镜。没有图片也能使用文字和代码布局。
+6. **确认并导出**：核对脚本与素材，勾选确认框，点击“确认当前版本”，再生成视频。
+7. **下载结果**：在“视频输出”播放成片，下载 MP4、字幕、脚本和来源。修改后可生成下一版，已有视频保留。
+
+如果需要细调，可以从一句旁白或一张图片开始，不必重做整个项目。[完整工作台说明 →](docs/M3_USAGE.md)
+
+### 换成千问脚本与云端配音
+
+展开网页上方的 **“国内模型设置 → 配置国内付费模型”**：
+
+1. 在[阿里云百炼控制台](https://bailian.console.aliyun.com/)准备**北京地域工作空间 ID 和 API Key**，并开通对应模型权限。
+2. 在本机页面填写配置，选择声音、语速和单次任务费用上限，勾选启用并保存。
+3. 新项目点击“用千问生成大纲”；已有项目点击“用千问重写大纲（付费）”。
+4. 核对大纲、生成分镜并确认，点击“生成视频（云端配音 · 付费）”。
+
+| 环节 | 接入模型 | 生成方式 |
+| --- | --- | --- |
+| 脚本 | Qwen Plus | 基于已有证据生成结构化大纲、口语旁白与短画面说明 |
+| 配音 | CosyVoice v3 Flash | 整个镜头一次合成，用供应商字词时间戳安排字幕 |
+
+密钥仅保存在本机服务端，不放进分镜或下载结果。每个付费任务先检查费用预留上限；失败不自动重试。重写会创建新版本，并要求重新生成分镜和确认。[费用、配置与缓存说明 →](docs/DOMESTIC_MODELS.md)
+
+### 命令行分析仓库
 
 ```sh
 npm run repo:analyze -- --url https://github.com/pallets/click --out storage/repositories/my-click
 npm run repo:verify -- --job repositories/my-click
 ```
 
-也可在本机网页输入公开 GitHub 链接。仅支持 Python 主语言仓库，不运行仓库代码。细节、模型配置和限制见 [M2 使用说明](docs/M2_USAGE.md)。
+这一步导出固定版本资料与分析结果；网页负责后续大纲、分镜编辑和视频生成。[仓库分析说明 →](docs/M2_USAGE.md)
 
-## 修改内容
+## 当前范围与常见问题
 
-编辑 examples/storyboard.json。narration 是短句数组，每条最多 30 字；逐句合成后测量时长，字幕不按字数估算。四种布局为 title、screenshot、code、diagram。所有资源和来源必须位于项目目录内，来源行号会检查。
+<details>
+<summary><strong>支持任意网站、任意语言仓库或私有仓库吗？</strong></summary>
 
-自定义分镜：
+当前入口限公开、中小型、Python 为主语言的 GitHub 仓库。任意网页、API 文档、私有仓库和大型 monorepo 全量分析尚未实现。输入资料只读，不执行其中代码或指令。
+
+</details>
+
+<details>
+<summary><strong>能直接生成真实产品演示或精确 60 秒的视频吗？</strong></summary>
+
+当前提供固定布局的技术介绍视频，不会自动运行外部项目、录屏或伪造运行截图。目标时长会影响脚本策略，最终时长取决于旁白和语速，不是精确时长承诺。
+
+</details>
+
+<details>
+<summary><strong>需要付费 API 吗？能直接部署成在线服务吗？</strong></summary>
+
+macOS 模板大纲与本机配音无需供应商 API。千问脚本和 CosyVoice 需要自备百炼密钥并按供应商规则计费。当前是监听 127.0.0.1 的单用户工具，尚未完成公网认证、多人隔离和持久化队列，不提供一键在线托管承诺。
+
+</details>
+
+<details>
+<summary><strong>渲染失败或找不到浏览器怎么办？</strong></summary>
+
+先运行 `ffmpeg -version` 和 `ffprobe -version` 检查依赖。默认浏览器路径为 macOS 的 Google Chrome；其他安装位置可设置 `BROWSER_EXECUTABLE` 为浏览器可执行文件的绝对路径。缺少本机声音时检查 Tingting 是否可用，或配置云端配音。保留已有稿件，换新输出目录重试；付费失败先核对供应商账单。
+
+</details>
+
+## 开发与路线图
 
 ```sh
-npm run video:prepare -- --input examples/storyboard.json --out storage/another-video --voice Tingting --rate 185
-npm run video:render -- --job another-video
+npm test
+npm run typecheck
+npm run build
 ```
 
-默认语音本地合成，无供应商 API 费用；报告不包含电费与硬件成本。目标时长是参考值，最终镜头时长使用实际音频；超过目标时应修改旁白或语速，不截断音频。
+技术栈：**Next.js · React · TypeScript · Zod · Remotion · FFmpeg**。当前以文件保存项目状态。
 
-国内云端配音按整个镜头合成，使用供应商字词时间戳。设置、费用预留、缓存和命令行用法见 [国内模型配置](docs/DOMESTIC_MODELS.md)。原有 OpenAI 命令行适配器保留作历史可选接口，未在本次验证。
+- [x] 本机视频渲染、中文配音与字幕
+- [x] 公开 Python 仓库采集、固定版本来源与分析
+- [x] 大纲、分镜编辑、素材上传与版本确认
+- [x] 国内模型接入、整段云端配音与费用预留检查
+- [ ] 持久化队列、重启恢复、取消与更完整的任务治理
+- [ ] 跨平台端到端验证、更多示例与真实用户试用
 
-## 开发文档
+[开发计划](docs/DEVELOPMENT_PLAN.md) · [架构](docs/ARCHITECTURE.md) · [功能边界](docs/PRODUCT.md) · [演示素材说明](docs/assets/README.md)
 
-- [开发计划](docs/DEVELOPMENT_PLAN.md)
-- [架构设计](docs/ARCHITECTURE.md)
-- [产品范围](docs/PRODUCT.md)
-- [任务清单](docs/BACKLOG.md)
+## 一起改进
 
-## 项目边界
+欢迎[提交 Issue](https://github.com/cxx1799/reporeel/issues)，告诉我们你想介绍哪个项目、在哪一步遇到问题、希望成片如何改进。也欢迎针对问题提交小范围 PR。
 
-读取经校验的本地分镜和白名单 GitHub 公开资料，不执行输入资料代码。网页仅绑定 127.0.0.1，暂无认证与多用户隔离，不要直接公开部署。示例截图是本项目真实开发预览，流程图为说明示意，不宣称外部项目实际运行。
+如果 RepoReel 能帮你讲清楚一个好项目，欢迎 **[点一个 Star ⭐](https://github.com/cxx1799/reporeel)**，关注后续进展。
 
-尚未选择本项目开源许可证；发布前需要明确许可，并单独核对 Remotion 等依赖的商业使用许可、第三方素材授权和语音服务条款。公开代码不意味着所有依赖均适用于任意商业用途。
+### 许可状态
+
+源码已公开，项目尚未选定开源许可证。使用与分发前请确认项目及 Remotion 等依赖、第三方资料、素材与语音服务的适用许可。

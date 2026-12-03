@@ -1,5 +1,7 @@
 # M3 使用说明：大纲、分镜编辑与视频导出
 
+> 2026-12-03 更新：网页现已支持千问脚本与 CosyVoice 整段配音；配置方法见 [国内模型说明](DOMESTIC_MODELS.md)。下文同时保留无需密钥的本机流程。
+
 ## 启动
 
 ```sh
@@ -26,11 +28,11 @@ npm run dev
 
 ## 生成方式与时长
 
-当前使用有来源的模板生成，不调用付费大模型。目的段保留原文摘录，安装命令只展示而不执行，代码从固定版本资料提取；结构图默认是阅读顺序示意，不是仓库实际调用图。
+未启用国内模型时，使用有来源的模板生成，不调用付费大模型。启用后，千问依据 M2 证据重写大纲和旁白，仍需人工核对。目的段保留原文摘录，安装命令只展示而不执行，代码从固定版本资料提取；结构图默认是阅读顺序示意，不是仓库实际调用图。
 
 支持初学者、工程师、项目介绍听众，目标 30/60/90 秒；目标会影响段落数量和讲解方式。**实际时长由修改后的旁白与本机配音决定，并非精确时长承诺**。过短或过长时可修改内容后重新导出；不会截断音频或用无意义长停顿凑时长。最多 1200 个旁白字符，超过上限会在确认阶段阻止生成。
 
-本机配音无供应商 API 调用费；不包含电费、硬件成本。当前网页不支持切换到付费配音或语义模型，CLI 的可选模型接口仍按 M2/M1 文档使用。
+本机配音无供应商 API 调用费；不包含电费、硬件成本。网页可通过“国内模型设置”启用千问脚本与 CosyVoice 配音；该部分会产生供应商费用，见 [国内模型说明](DOMESTIC_MODELS.md)。
 
 ## 来源与人工修改
 
@@ -63,7 +65,7 @@ npm run dev
 - POST /api/studio：指定已完成的 repositoryJobId 和 options，创建大纲。
 - GET /api/studio/:id：读取当前稿件、来源、图片和视频历史。
 - PUT /api/studio/:id：保存 outline 或 scenes，必须提供 expectedRevision。
-- POST /api/studio/:id：generate / approve / render，同样必须提供 expectedRevision；approve 要求 confirmed=true。
+- POST /api/studio/:id：generate / rewrite / approve / render，同样必须提供 expectedRevision；approve 要求 confirmed=true。
 - POST /api/studio/:id/assets?revision=N：原始 PNG/JPEG body，并提供 X-Asset-Rights: confirmed。
 - GET /api/studio/:id/assets/:assetId：读取规范化图片。
 - GET /api/studio/:id/renders/:renderId：视频任务状态。
