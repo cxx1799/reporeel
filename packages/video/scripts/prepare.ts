@@ -15,19 +15,19 @@ const board=storyboardSchema.parse(await readJson(input));
 const assets=new Map<string,string>();
 for(const asset of board.assets){const p=await within(root,asset.path);if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(p).toLowerCase()))throw new Error('Only raster screenshot assets are supported');assets.set(asset.id,p);}
 for(const source of board.sources){const p=await within(root,source.path);const lines=(await fs.readFile(p,'utf8')).split('\n');if(source.endLine>lines.length)throw new Error(`Source range exceeds ${source.path}`);}
-const ttsName=arg('--tts','macos-say');
+const ttsName=arg('--tts','cosyvoice');
 if(!['macos-say','openai','cosyvoice'].includes(ttsName))throw new Error('Unknown TTS provider');
 const characters=board.scenes.flatMap(s=>s.narration).join('').length;
 const maxChars=Number(arg('--max-characters','1200'));
 if(!Number.isFinite(maxChars)||characters>maxChars)throw new Error('Speech character budget exceeded');
 if(ttsName!=='macos-say'&&!process.argv.includes('--allow-paid-tts'))throw new Error('Paid TTS requires --allow-paid-tts; check provider prices before running.');
-await assertEmptyOutput(output);
-const publicDir=path.join(output,'public');await fs.mkdir(path.join(publicDir,'audio'),{recursive:true});await fs.mkdir(path.join(publicDir,'images'),{recursive:true});
 const rate=Number(arg('--rate','185'));
 if(!Number.isFinite(rate)||rate<80||rate>300)throw new Error('Speech rate must be between 80 and 300');
 const provider=ttsName==='macos-say'?new MacOSSay(arg('--voice','Tingting'),rate):new OpenAISpeech();
 const cloud=ttsName==='cosyvoice'?requireCloud(process.env.REPOREEL_CLOUD_SETTINGS?cloudSettingsSchema.parse(JSON.parse(process.env.REPOREEL_CLOUD_SETTINGS)):await readCloudSettings(root)):null;
 const cloudProvider=cloud?new CosyVoiceSpeech(root,cloud):null;
+await assertEmptyOutput(output);
+const publicDir=path.join(output,'public');await fs.mkdir(path.join(publicDir,'audio'),{recursive:true});await fs.mkdir(path.join(publicDir,'images'),{recursive:true});
 const manifest:Manifest={schemaVersion:1,title:board.title,revision:board.revision,fps:FPS,width:1920,height:1080,durationInFrames:0,scenes:[],provenanceLabel:board.project.kind==='local-demo'?'本地项目开发预览 · 手写分镜':'基于固定版本资料 · 非实际运行录屏'};
 let cacheHits=0;let charge:number|null=0;
 const prepareScenes=async()=>{
@@ -58,5 +58,5 @@ await writeJson(path.join(output,'manifest.json'),manifest);
 await writeJson(path.join(output,'sources.json'),{project:board.project,revision:board.revision,sources:board.sources,claims:board.claims,assets:board.assets});
 const cues=manifest.scenes.flatMap(s=>s.captions.map(c=>({...c,startFrame:c.startFrame+s.startFrame,endFrame:c.endFrame+s.startFrame})));
 await fs.writeFile(path.join(output,'captions.srt'),toSrt(cues));
-await writeJson(path.join(output,'prepare-report.json'),{provider:provider.name,characters,cacheHits,providerChargeUsd:charge,costNote:charge===null?'Check provider billing. Beijing CosyVoice reference price: CNY 1 / 10,000 characters; task uses a conservative reserve, not an actual charge.':'Local speech, no provider API charge; electricity and hardware excluded.',prepareSeconds:(performance.now()-started)/1000,durationSeconds:manifest.durationInFrames/FPS,targetSeconds:board.targetDurationSeconds,captionTiming:cloud?'Whole scene speech; provider word timestamps grouped into captions, gaps held to the next cue; measured PCM duration padded once to frame boundary.':'One synthesized utterance per caption; measured WAV durations rounded up to frame boundaries.',createdAt:new Date().toISOString()});
+await writeJson(path.join(output,'prepare-report.json'),{provider:cloudProvider?.name??provider.name,characters,cacheHits,providerChargeUsd:charge,costNote:charge===null?'Check provider billing. Beijing CosyVoice reference price: CNY 1 / 10,000 characters; task uses a conservative reserve, not an actual charge.':'Local speech, no provider API charge; electricity and hardware excluded.',prepareSeconds:(performance.now()-started)/1000,durationSeconds:manifest.durationInFrames/FPS,targetSeconds:board.targetDurationSeconds,captionTiming:cloud?'Whole scene speech; provider word timestamps grouped into captions, gaps held to the next cue; measured PCM duration padded once to frame boundary.':'One synthesized utterance per caption; measured WAV durations rounded up to frame boundaries.',createdAt:new Date().toISOString()});
 console.log(`Prepared ${(manifest.durationInFrames/FPS).toFixed(2)} seconds → ${path.relative(root,output)}`);

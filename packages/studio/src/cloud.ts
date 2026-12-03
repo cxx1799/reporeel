@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { analyzeWithModel,analysisInput } from '@reporeel/repository';
 import type { Snapshot,Analysis } from '@reporeel/repository';
 import { outlineSchema,StudioError,type Options,type Outline } from './schema';
 
@@ -17,7 +18,7 @@ export const cloudOrigin=(settings:CloudSettings)=>`https://${settings.workspace
 // Beijing public list prices (2026-12-03), rounded up by a 2x reserve. No automatic retries.
 export const textReserve=(input:string,maxTokens=4000)=>(Buffer.byteLength(input)*.8+maxTokens*2)/1_000_000*2;
 export const speechReserve=(text:string)=>Buffer.byteLength(text)/10000*1*2;
-export async function paidTask<T>(root:string,settings:CloudSettings,stage:'script'|'speech',reserveCny:number,fn:()=>Promise<T>):Promise<T>{
+export async function paidTask<T>(root:string,settings:CloudSettings,stage:'analysis'|'script'|'storyboard'|'speech',reserveCny:number,fn:()=>Promise<T>):Promise<T>{
  if(!Number.isFinite(reserveCny)||reserveCny<=0||reserveCny>settings.taskBudgetCny)throw new StudioError('COST_LIMIT',`本次调用预留费用 ${reserveCny.toFixed(3)} 元，超过单任务上限。`);
  const dir=path.join(root,'storage/private');await fs.mkdir(dir,{recursive:true,mode:0o700});const lock=path.join(dir,'paid.lock');try{await fs.mkdir(lock);}catch(error){if((error as NodeJS.ErrnoException).code==='EEXIST')throw new StudioError('CLOUD_BUSY','已有付费调用正在执行；若服务曾异常退出，请查看配置说明中的锁恢复步骤。',429);throw error;}
  const id=randomUUID(),file=path.join(dir,id+'.json');const record={id,stage,reserveCny,budgetCny:settings.taskBudgetCny,state:'reserved',createdAt:new Date().toISOString(),note:'费用预留估算，失败也可能产生费用；以阿里云账单为准。'};
@@ -38,4 +39,14 @@ export async function generateCloudOutline(root:string,snapshot:Snapshot,analysi
  const data={repository:snapshot.repository,observations:analysis.observations.map(o=>({...o,citations:o.citations.map(c=>({...c,quote:c.quote.slice(0,1400)}))})),unknowns:analysis.unknowns};
  const input=JSON.stringify(data);if(Buffer.byteLength(input)>60000)throw new StudioError('MODEL_INPUT_LIMIT','用于改写的证据超过 60KB，请减少采集范围。');
  return paidTask(root,settings,'script',textReserve(system+input),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:{type:'json_object'},max_tokens:4000,temperature:.75},false,fetcher);try{const raw=await response.text();if(raw.length>100000)throw new Error();const data=JSON.parse(raw);return validateCloudOutline(JSON.parse(data.choices[0].message.content),analysis,options);}catch(error){if(error instanceof StudioError)throw error;throw new StudioError('MODEL_OUTPUT','模型输出格式无效，稿件未被覆盖；未自动重试。',502);}});
+}
+
+export async function analyzeCloudRepository(root:string,snapshot:Snapshot,fetcher:typeof fetch=fetch,config?:CloudSettings):Promise<Analysis>{
+ const settings=requireCloud(config??await readCloudSettings(root));const prompt=analysisInput(snapshot,16000);
+ if(Buffer.byteLength(prompt.system+prompt.input)>60000)throw new StudioError('MODEL_INPUT_LIMIT','仓库理解输入超过 60KB，请减少文件数量。');
+ return paidTask(root,settings,'analysis',textReserve(prompt.system+prompt.input,5000),()=>analyzeWithModel(snapshot,{apiKey:settings.apiKey,baseUrl:cloudOrigin(settings)+'/compatible-mode/v1',model:'qwen-plus',maxCharacters:16000,maxInputBytes:60000,enableThinking:false,fetcher}));
+}
+export async function cloudJson<T=unknown>(root:string,stage:'storyboard',system:string,input:unknown,fetcher:typeof fetch=fetch,validate:(raw:unknown)=>T=(raw)=>raw as T):Promise<T>{
+ const settings=requireCloud(await readCloudSettings(root));const text=JSON.stringify(input);if(Buffer.byteLength(system+text)>60000)throw new StudioError('MODEL_INPUT_LIMIT','分镜规划输入超过 60KB，请精简大纲。');
+ return paidTask(root,settings,stage,textReserve(system+text),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:text}],response_format:{type:'json_object'},max_tokens:4000,temperature:.6},false,fetcher);try{const data=await response.text();if(data.length>100000)throw new Error();return validate(JSON.parse(JSON.parse(data).choices[0].message.content));}catch(error){if(error instanceof StudioError)throw error;throw new StudioError('MODEL_OUTPUT','模型分镜输出格式无效；原稿未覆盖，未自动重试。',502);}});
 }

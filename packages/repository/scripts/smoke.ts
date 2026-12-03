@@ -1,3 +1,4 @@
+if(!process.argv.includes('--allow-paid-models'))throw new Error('Web smoke tests now call paid cloud models. Configure the cloud provider and pass --allow-paid-models explicitly.');
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';

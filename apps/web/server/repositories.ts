@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { collectRepository,extractAnalysis,verifySnapshot,verifyAnalysis,markdownReport,parseRepositoryUrl,RepositoryError,type Analysis,type Snapshot } from '@reporeel/repository';
+import { collectRepository,verifySnapshot,verifyAnalysis,markdownReport,parseRepositoryUrl,RepositoryError,type Analysis,type Snapshot } from '@reporeel/repository';
+import { analyzeCloudRepository,readCloudSettings,requireCloud,StudioError } from '@reporeel/studio';
 export type Job={id:string;state:'collecting'|'analyzing'|'completed'|'failed';message:string;createdAt:string;finishedAt?:string;errorCode?:string;retryAt?:string};
 const state=globalThis as typeof globalThis&{repoReelJobs?:Map<string,Job>};
 const jobs=state.repoReelJobs??=new Map<string,Job>();
@@ -15,6 +16,7 @@ export function localRequest(request:Request){
 }
 export async function createJob(url:string){
  parseRepositoryUrl(url);
+ const root=await projectRoot(),settings=requireCloud(await readCloudSettings(root));
  if([...jobs.values()].some(j=>j.state==='collecting'||j.state==='analyzing'))throw new RepositoryError('BUSY','已有一个仓库正在分析，请等待完成后再试。',429);
  const id=randomUUID();const job:Job={id,state:'collecting',message:'正在读取 GitHub 公开资料',createdAt:new Date().toISOString()};jobs.set(id,job);
  let dir:string;try{dir=await folder(id);await fs.mkdir(dir,{recursive:true});await save(path.join(dir,'status.json'),job);}catch(error){jobs.delete(id);throw error;}
@@ -22,9 +24,9 @@ export async function createJob(url:string){
  void (async()=>{
   try{
    const snapshot=verifySnapshot(await collectRepository(url,{limits:{maxFiles:12},onProgress:message=>{job.message=message;}}));
-   await save(path.join(dir,'snapshot.json'),snapshot);job.state='analyzing';job.message='提取项目说明、依赖与源码结构';await save(path.join(dir,'status.json'),job);
-   const analysis=verifyAnalysis(extractAnalysis(snapshot),snapshot);await save(path.join(dir,'analysis.json'),analysis);await fs.writeFile(path.join(dir,'analysis.md'),markdownReport(snapshot,analysis));job.state='completed';job.message='分析完成，请核对引用与推断';
-  }catch(error){job.state='failed';job.message=error instanceof RepositoryError?error.message:'分析失败，请查看本机日志后重试。';job.errorCode=error instanceof RepositoryError?error.code:'INTERNAL';if(error instanceof RepositoryError)job.retryAt=error.retryAt;}
+   await save(path.join(dir,'snapshot.json'),snapshot);job.state='analyzing';job.message='千问正在理解项目说明、依赖与源码';await save(path.join(dir,'status.json'),job);
+   const analysis=verifyAnalysis(await analyzeCloudRepository(root,snapshot,fetch,settings),snapshot);await save(path.join(dir,'analysis.json'),analysis);await fs.writeFile(path.join(dir,'analysis.md'),markdownReport(snapshot,analysis));job.state='completed';job.message='分析完成，请核对引用与推断';
+  }catch(error){job.state='failed';job.message=(error instanceof RepositoryError||error instanceof StudioError)?error.message:'分析失败，请查看本机日志后重试。';job.errorCode=(error instanceof RepositoryError||error instanceof StudioError)?error.code:'INTERNAL';if(error instanceof RepositoryError)job.retryAt=error.retryAt;}
   finally{job.finishedAt=new Date().toISOString();await save(path.join(dir,'status.json'),job).catch(()=>{});jobs.delete(id);}
  })();
  return {...job};

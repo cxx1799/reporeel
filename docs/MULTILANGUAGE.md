@@ -2,6 +2,8 @@
 
 2026-12-03：仓库入口取消 Python 主语言限制。输入 `https://github.com/owner/repository`，通过同一个网页流程读取、审核、大纲、分镜和导出。不需要按语言选择入口；主语言为空的文档仓库同样可以读取。
 
+> 当前网页已切换为云端理解：下列规则提取描述保留作离线诊断；主流程由千问读取采样资料并返回受引文校验约束的分析。见 [云端主流程](CLOUD_PIPELINE.md)。
+
 ## 采集与分析
 
 - Python、JavaScript / TypeScript、Go、Rust、Java、Kotlin、C/C++、C#、Ruby、PHP、Swift、Dart、Shell、Haskell 等常见源码会被识别为候选文件。

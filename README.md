@@ -22,7 +22,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 适合给自己的开源项目做介绍、准备技术分享，或把一个值得推荐的开发工具讲给同事听。
 
-> **当前是早期预览版。** 已跑通公开 GitHub 仓库到 1080p 视频的本机流程，仓库采集现已取消主语言限制，支持中文旁白和 16:9 画面。完整导出已在 macOS 验证；云端千问与 CosyVoice 已接入，但真实付费效果尚待配置密钥后验证。
+> **当前是早期预览版。** 已跑通公开 GitHub 仓库到 1080p 视频的本机流程，仓库采集不限制主语言，支持中文旁白和 16:9 画面。仓库理解、大纲、分镜规划与配音默认使用国内云端模型，需先配置百炼密钥。完整导出已在 macOS 验证；云端千问与 CosyVoice 已接入，但真实付费效果尚待配置密钥后验证。
 
 ## 效果展示
 
@@ -36,7 +36,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 ![RepoReel 当前视频工作台：镜头列表、静态预览、标题与旁白编辑](docs/assets/studio.png)
 
-*当前工作台实拍：选择镜头、修改旁白、调整画面，再确认并导出。示例基于 Click 的固定提交资料，画面预览不等于运行演示。*
+*工作台界面实拍（保留的早期模板稿）：选择镜头、修改旁白、调整画面，再确认并导出。示例基于 Click 的固定提交资料，画面预览不等于运行演示。*
 
 已经完成 **Click、Requests、Rich 三个公开仓库、四个成功视频版本**的端到端验证。M3 样片实际约 48–51 秒，均为 1920×1080 / 30 FPS，并通过完整解码和字幕时间轴检查。目标时长是参考值，实际时长随旁白变化。[查看验证记录 →](docs/M3_REPORT.md)
 
@@ -44,11 +44,11 @@ Turn GitHub repositories into source-backed technical explainer videos.
 
 | 能力 | 你能得到什么 |
 | --- | --- |
-| **读取各语言公开仓库** | 采集 README、配置和部分源码，固定 commit SHA；不安装或运行输入仓库 |
+| **读取各语言公开仓库** | 固定 commit SHA 后采集 README、配置和部分源码，由千问理解并逐条核对引文；不运行输入仓库 |
 | **让讲解有依据** | 查看文件、行号和原文引用，区分事实、推断与未知项 |
-| **生成中文脚本** | 无密钥使用模板大纲；配置百炼后用千问生成口语旁白和独立画面说明 |
-| **编辑分镜** | 修改标题与旁白、上传真实图片、调整镜头顺序，预览文字 / 图片 / 代码 / 流程图 |
-| **选择中文配音** | macOS 本机声音，或 CosyVoice 整段合成；云端支持男声、女声和语速设置 |
+| **生成中文脚本** | 千问直接生成口语大纲、旁白与画面说明，不再先创建模板稿 |
+| **编辑分镜** | 模型规划文字、代码和示意图布局；可修改旁白、上传真实图片并调整镜头顺序 |
+| **选择中文配音** | CosyVoice 整段合成，支持男声、女声和语速设置；不自动回退到本机语音 |
 | **导出可复用结果** | 1080p MP4、SRT 字幕、脚本与来源记录，方便发布和复核 |
 | **保留每次修改** | 修改产生新版本；旧视频保留，旧渲染任务不会覆盖新稿 |
 
@@ -63,7 +63,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 | Node.js | **22.12+**，以及 npm |
 | FFmpeg | `ffmpeg` 与 `ffprobe` 可从终端调用 |
 | 浏览器 | Google Chrome / Chromium；macOS 默认查找已安装的 Google Chrome |
-| 本机中文语音 | macOS 的 **Tingting**；或自行配置国内云端配音 |
+| 云端模型 | 阿里云百炼北京地域工作空间 ID、API Key，以及 Qwen Plus / CosyVoice 调用权限 |
 
 macOS 已安装 Homebrew 时，可用 `brew install ffmpeg` 安装 FFmpeg。当前不需要 PostgreSQL、Redis 或 Docker。
 
@@ -81,56 +81,41 @@ npm run dev
 
 `PATH` 设置让后续命令使用项目自带的 Node 22。端口被占用时，运行 `npm run dev -- --port 3002`，再访问对应端口。完整视频流程目前以 macOS 为验证基准，Windows / Linux 尚未完成端到端验证。
 
-### 3. 不填密钥，先生成一个示例
+### 3. 配置模型，再开始制作
 
-在项目根目录打开另一个终端：
+展开页面上方 **“国内模型设置”**，填写百炼北京地域工作空间 ID 和 API Key，选择音色、语速及单次任务费用上限，勾选启用并保存。密钥只在本机服务端保存。
 
-```sh
-export PATH="$PWD/node_modules/.bin:$PATH"
-npm run video:prepare -- --out storage/first-demo
-npm run video:render -- --job first-demo
-npm run video:verify -- --job first-demo
-```
+然后导入仓库，依次生成分析、大纲和分镜，审核后生成视频。**仓库理解、大纲、分镜规划和配音分别可能产生 API 费用**；缺少密钥时会提示配置，失败不自动切回模板或本机声音。
 
-示例使用已提供的手写分镜、项目自有界面截图和 macOS 本机配音，无供应商 API 调用费。结果在：
-
-```text
-storage/first-demo/
-├── video.mp4            # 1080p 成片
-├── captions.srt         # 独立字幕
-├── sources.json         # 内容来源
-├── manifest.json        # 镜头与音频时间轴
-├── prepare-report.json  # 配音准备记录
-└── render-report.json   # 渲染记录
-```
-
-输出目录非空时不会覆盖；再次尝试请换一个目录名。这个示例保留 M1 阶段的讲解内容，用于验证本机渲染链路；要体验当前仓库分析与编辑，请继续下面的网页流程。
+软件仍在本机运行：GitHub 采集、来源校验、文件保存、图片规范化和 Remotion / FFmpeg 编码继续由程序完成。大模型负责理解与创作，不替代这些基础处理。[哪些环节改为云端 →](docs/CLOUD_PIPELINE.md)
 
 ## 使用教程
 
 ### 从 GitHub 链接生成视频
 
-1. **导入仓库**：在网页输入任意主语言的公开仓库，例如 `https://github.com/pallets/click`，点击“读取并分析”。
+1. **导入仓库**：在网页输入任意主语言的公开仓库，例如 `https://github.com/pallets/click`，点击“千问读取并分析（付费）”。
 2. **检查资料**：查看用途、安装示例、依赖和源码观察，展开原文引用核对。
-3. **生成大纲**：在“视频创作工作台”选择听众和 30 / 60 / 90 秒目标；生成大纲，修改后保存。
-4. **生成分镜**：选择镜头，修改标题、旁白、画面说明和要点。旁白每行最多 30 字，可用“自动分句”整理。
+3. **生成大纲**：在“视频创作工作台”选择听众和 30 / 60 / 90 秒目标；调用千问生成大纲，修改后保存。
+4. **生成分镜**：调用千问规划画面，然后选择镜头，修改标题、旁白、画面说明和要点。旁白每行最多 30 字，可用“自动分句”整理。
 5. **加入素材**：上传有权使用的 PNG / JPEG 图片，用 ↑ / ↓ 调整顺序，再保存分镜。没有图片也能使用文字和代码布局。
 6. **确认并导出**：核对脚本与素材，勾选确认框，点击“确认当前版本”，再生成视频。
 7. **下载结果**：在“视频输出”播放成片，下载 MP4、字幕、脚本和来源。修改后可生成下一版，已有视频保留。
 
 如果需要细调，可以从一句旁白或一张图片开始，不必重做整个项目。[完整工作台说明 →](docs/M3_USAGE.md)
 
-### 换成千问脚本与云端配音
+### 模型与费用配置
 
 展开网页上方的 **“国内模型设置 → 配置国内付费模型”**：
 
 1. 在[阿里云百炼控制台](https://bailian.console.aliyun.com/)准备**北京地域工作空间 ID 和 API Key**，并开通对应模型权限。
 2. 在本机页面填写配置，选择声音、语速和单次任务费用上限，勾选启用并保存。
-3. 新项目点击“用千问生成大纲”；已有项目点击“用千问重写大纲（付费）”。
+3. 新项目点击“生成大纲（千问 · 付费）”；已有项目点击“用千问重写大纲（付费）”。
 4. 核对大纲、生成分镜并确认，点击“生成视频（云端配音 · 付费）”。
 
 | 环节 | 接入模型 | 生成方式 |
 | --- | --- | --- |
+| 仓库理解 | Qwen Plus | 阅读固定版本资料，返回带逐行引文的项目分析 |
+| 分镜规划 | Qwen Plus | 选择布局、画面短句、概念图节点与源码高亮，保留已保存旁白 |
 | 脚本 | Qwen Plus | 基于已有证据生成结构化大纲、口语旁白与短画面说明 |
 | 配音 | CosyVoice v3 Flash | 整个镜头一次合成，用供应商字词时间戳安排字幕 |
 
@@ -139,7 +124,7 @@ storage/first-demo/
 ### 命令行分析仓库
 
 ```sh
-npm run repo:analyze -- --url https://github.com/pallets/click --out storage/repositories/my-click
+npm run repo:analyze -- --url https://github.com/pallets/click --allow-model-call --out storage/repositories/my-click
 npm run repo:verify -- --job repositories/my-click
 ```
 
@@ -166,14 +151,14 @@ npm run repo:verify -- --job repositories/my-click
 <details>
 <summary><strong>需要付费 API 吗？能直接部署成在线服务吗？</strong></summary>
 
-macOS 模板大纲与本机配音无需供应商 API。千问脚本和 CosyVoice 需要自备百炼密钥并按供应商规则计费。当前是监听 127.0.0.1 的单用户工具，尚未完成公网认证、多人隔离和持久化队列，不提供一键在线托管承诺。
+当前网页主流程需要百炼密钥，仓库理解、脚本、分镜与配音均使用云端模型，按供应商规则计费。离线规则工具仅保留作显式开发诊断，不是网页的自动回退方案。当前是监听 127.0.0.1 的单用户工具，尚未完成公网认证、多人隔离和持久化队列，不提供一键在线托管承诺。
 
 </details>
 
 <details>
 <summary><strong>渲染失败或找不到浏览器怎么办？</strong></summary>
 
-先运行 `ffmpeg -version` 和 `ffprobe -version` 检查依赖。默认浏览器路径为 macOS 的 Google Chrome；其他安装位置可设置 `BROWSER_EXECUTABLE` 为浏览器可执行文件的绝对路径。缺少本机声音时检查 Tingting 是否可用，或配置云端配音。保留已有稿件，换新输出目录重试；付费失败先核对供应商账单。
+先运行 `ffmpeg -version` 和 `ffprobe -version` 检查依赖。默认浏览器路径为 macOS 的 Google Chrome；其他安装位置可设置 `BROWSER_EXECUTABLE` 为浏览器可执行文件的绝对路径。缺少云端模型配置时，先检查百炼北京地域工作空间、密钥和模型权限。保留已有稿件，换新输出目录重试；付费失败先核对供应商账单。
 
 </details>
 
@@ -190,7 +175,7 @@ npm run build
 - [x] 本机视频渲染、中文配音与字幕
 - [x] 各语言公开仓库采集、固定版本来源与分析
 - [x] 大纲、分镜编辑、素材上传与版本确认
-- [x] 国内模型接入、整段云端配音与费用预留检查
+- [x] 云端仓库理解、大纲、分镜规划与整段配音，分阶段费用预留检查
 - [ ] 持久化队列、重启恢复、取消与更完整的任务治理
 - [ ] 跨平台端到端验证、更多示例与真实用户试用
 

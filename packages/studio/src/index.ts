@@ -5,3 +5,4 @@ export * from './executor';
 export * from './range';
 
 export * from './cloud';
+export * from './cloud-storyboard';

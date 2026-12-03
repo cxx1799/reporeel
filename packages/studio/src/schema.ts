@@ -7,7 +7,7 @@ export type Options=z.infer<typeof optionsSchema>;
 export const outlineSchema=z.object({title:z.string().trim().min(1).max(80),points:z.array(z.object({id:z.string().regex(/^[a-z0-9_-]{1,40}$/),kind:z.enum(['intro','purpose','usage','code','workflow','dependency','limits']),title:z.string().trim().min(1).max(28),summary:z.string().trim().min(1).max(400),claimIds:z.array(z.string()).max(5),screenText:z.string().max(120).optional(),bullets:z.array(z.string().max(36)).max(3).optional()}).strict()).min(3).max(8)}).strict();
 export type Outline=z.infer<typeof outlineSchema>;
 export type StudioAsset=Storyboard['assets'][number]&{width:number;height:number;sha256:string;createdAt:string};
-export interface Draft {schemaVersion:1;id:string;repositoryJobId:string;revision:number;options:Options;outline:Outline;board:Storyboard|null;createdAt:string;updatedAt:string;generationMode:'evidence-template'|'qwen-plus'}
+export interface Draft {schemaVersion:1;id:string;repositoryJobId:string;revision:number;options:Options;outline:Outline;board:Storyboard|null;createdAt:string;updatedAt:string;generationMode:'evidence-template'|'qwen-plus';storyboardMode?:'qwen-plus'|'template'}
 export interface Head {revision:number;approvedRevision:number|null;renderIds:string[]}
 export interface RenderJob{id:string;projectId:string;revision:number;state:'queued'|'preparing'|'rendering'|'verifying'|'completed'|'failed';message:string;progress:number;createdAt:string;finishedAt?:string;errorCode?:string;durationSeconds?:number;isStale?:boolean}
 export interface Evidence {id:string;text:string;kind:'fact'|'inference';citations:{path:string;url:string;startLine:number;endLine:number;quote:string}[]}

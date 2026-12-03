@@ -66,3 +66,7 @@ GET /api/projects/:id/artifacts：下载对应版本输出。
 ## 多语言仓库增量
 
 2026-12-03：采集不再要求 metadata.language 为 Python。分类覆盖常见源码与构建清单，未知后缀或无后缀文本在 UTF-8、NUL 和容量检查后也可读取。Python 保留语法解析，其他源码提供有行号的原文节选。package.json、Cargo.toml、go.mod 增加配置证据提取；其余清单明确标注未完整解析。大目录改为固定提交下的限额遍历，coverage.treeComplete=false 和 warnings 披露不完整范围；历史快照没有此字段仍兼容。详见 MULTILANGUAGE.md。
+
+## 云端创作主流程（当前默认）
+
+2026-12-03：网页仓库理解统一调用 Qwen Plus；FileStudio 在网页由 CreativeEngine 注入云端大纲和视觉分镜规划，不再创建模板大纲后再改写。分镜模型只输出受限 JSON 布局与文字；来源、源码、旁白、revision 和素材路径仍由本地组装器绑定。网页配音强制 CosyVoice，不再回退 macOS say。四个付费阶段各检查费用预留、共用计费锁，失败不自动重试。无配置时 API 提前返回 CLOUD_NOT_READY；旧稿和已有视频仍可读取。CLI 默认百炼与 CosyVoice，离线规则/本机声音仅可显式选择用于诊断。基础采集、校验、存储、图片规范化和 Remotion/FFmpeg 保留本地。详见 CLOUD_PIPELINE.md。

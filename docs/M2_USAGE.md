@@ -1,5 +1,7 @@
 # M2 使用说明：GitHub 仓库读取与分析
 
+> 当前默认：百炼云端语义理解，需配置密钥；离线提取仅显式选择 `--provider extractive`。
+
 ## 网页使用
 
 在项目根目录安装依赖并启动：
@@ -10,14 +12,14 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 npm run dev
 ```
 
-访问 http://127.0.0.1:3000 。如果 3000 已占用，使用 `npm run dev -- --port 3001`。在“公开 GitHub 仓库链接”中填写仓库首页，点击“读取并分析”。页面显示进度、固定提交、事实摘录、推断、未知项和可展开原文，支持下载 Markdown。任务 ID 保存在页面 URL，刷新后恢复结果；如果本机服务在采集中重启，则明确报告任务中断，需要重新提交。
+访问 http://127.0.0.1:3000 。如果 3000 已占用，使用 `npm run dev -- --port 3001`。在“公开 GitHub 仓库链接”中填写仓库首页，点击“千问读取并分析（付费）”。页面显示进度、固定提交、事实摘录、推断、未知项和可展开原文，支持下载 Markdown。任务 ID 保存在页面 URL，刷新后恢复结果；如果本机服务在采集中重启，则明确报告任务中断，需要重新提交。
 
-网页固定使用无需密钥的 extractive 模式，每次最多 12 文件。不在网页发送或存储模型密钥。模型语义分析目前通过下面的命令行显式启用。
+网页先只读采集最多 12 个文件，再调用百炼 Qwen Plus 完成语义理解，并校验逐行引用。需先通过网页国内模型设置保存并启用北京地域工作空间与密钥；没有配置不启动新分析，也不回退到 extractive。
 
 ## 命令行
 
 ```sh
-npm run repo:analyze -- --url https://github.com/pallets/click --out storage/repositories/my-click
+npm run repo:analyze -- --url https://github.com/pallets/click --allow-model-call --out storage/repositories/my-click
 npm run repo:verify -- --job repositories/my-click
 ```
 
@@ -39,9 +41,14 @@ npm run repo:verify -- --job repositories/my-click
 
 GITHUB_TOKEN 可通过服务端环境变量提供，以改善公开 API 额度；令牌仅发送到 api.github.com，不发送到原始文件域名。即使令牌允许访问私有仓库，本版也拒绝采集私有仓库。
 
-## 两种分析模式
+## 分析模式
 
-### extractive（默认，已在真实仓库验证）
+### bailian（默认）
+
+复用网页保存的北京地域配置，调用 Qwen Plus；输入最多 16,000 个带行号字符，并对含元信息与提示的输入检查 60KB 字节上限，输出最多 5000 token。调用前按配置检查费用预留，缺少配置或预算不足不调用模型。
+
+
+### extractive（显式离线诊断，非网页默认）
 
 自动摘取 README 项目说明、常见生态的命令示例与配置。Python 保留顶层定义解析；package.json、Cargo.toml、go.mod 提供有原文依据的配置/依赖摘录。其他语言保留源码节选，不假装有通用语法解析器，并给出受限的目录结构观察。保留原文语言，**不冒充大模型语义理解或完整代码架构分析**。示例配置不混入主项目依赖。不运行任何仓库代码、安装或测试。
 
