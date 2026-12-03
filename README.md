@@ -63,7 +63,7 @@ Turn GitHub repositories into source-backed technical explainer videos.
 | Node.js | **22.12+**，以及 npm |
 | FFmpeg | `ffmpeg` 与 `ffprobe` 可从终端调用 |
 | 浏览器 | Google Chrome / Chromium；macOS 默认查找已安装的 Google Chrome |
-| 云端模型 | 阿里云百炼北京地域工作空间 ID、API Key，以及 Qwen Plus / CosyVoice 调用权限 |
+| 云端模型 | 阿里云百炼北京地域 API Key（工作空间 ID 可选），以及 Qwen Plus / CosyVoice 调用权限 |
 
 macOS 已安装 Homebrew 时，可用 `brew install ffmpeg` 安装 FFmpeg。当前不需要 PostgreSQL、Redis 或 Docker。
 
@@ -83,7 +83,7 @@ npm run dev
 
 ### 3. 配置模型，再开始制作
 
-展开页面上方 **“国内模型设置”**，填写百炼北京地域工作空间 ID 和 API Key，选择音色、语速及单次任务费用上限，勾选启用并保存。密钥只在本机服务端保存。
+展开页面上方 **“国内模型设置”**，填写百炼北京地域 API Key（工作空间 ID 可留空），选择音色、语速及单次任务费用上限，勾选启用并保存。密钥只在本机服务端保存。
 
 然后导入仓库，依次生成分析、大纲和分镜，审核后生成视频。**仓库理解、大纲、分镜规划和配音分别可能产生 API 费用**；缺少密钥时会提示配置，失败不自动切回模板或本机声音。
 
@@ -107,7 +107,7 @@ npm run dev
 
 展开网页上方的 **“国内模型设置 → 配置国内付费模型”**：
 
-1. 在[阿里云百炼控制台](https://bailian.console.aliyun.com/)准备**北京地域工作空间 ID 和 API Key**，并开通对应模型权限。
+1. 在[阿里云百炼控制台](https://bailian.console.aliyun.com/)准备**北京地域 API Key（工作空间 ID 可选）**，并开通对应模型权限。
 2. 在本机页面填写配置，选择声音、语速和单次任务费用上限，勾选启用并保存。
 3. 新项目点击“生成大纲（千问 · 付费）”；已有项目点击“用千问重写大纲（付费）”。
 4. 核对大纲、生成分镜并确认，点击“生成视频（云端配音 · 付费）”。

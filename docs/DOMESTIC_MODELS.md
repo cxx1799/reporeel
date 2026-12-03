@@ -5,8 +5,8 @@
 ## 本机配置
 
 1. 启动网页，展开页面上方“国内模型设置 → 配置国内付费模型”。
-2. 在 [百炼控制台](https://bailian.console.aliyun.com/) 创建北京地域 API Key，取得对应工作空间 ID，并开通 Qwen Plus、CosyVoice v3 Flash 的模型调用权限。这里需要工作空间 ID，不是账号 UID，也不是工作空间名称。
-3. 将 ID 和 Key 填入本机网页。选择龙安阳男声或龙小淳女声，设置语速（默认 1.03）和每次任务费用上限（默认 1 元）。勾选启用，再保存。
+2. 在 [百炼控制台](https://bailian.console.aliyun.com/) 创建北京地域 API Key，并开通 Qwen Plus、CosyVoice v3 Flash 的模型调用权限。工作空间 ID 为可选项；没有就留空，不要填写账号 UID 或工作空间名称。
+3. 将 Key 填入本机网页；工作空间 ID 可留空。选择龙安阳男声或龙小淳女声，设置语速（默认 1.03）和每次任务费用上限（默认 1 元）。勾选启用，再保存。
 4. 导入仓库后点“生成大纲（千问 · 付费）”。已有项目点“用千问重写大纲（付费）”。生成后核对来源与事实，点击“生成分镜（千问 · 付费）”并编辑分镜，确认当前版本，再点“生成视频（云端配音 · 付费）”。
 
 设置保存成功只表示本机配置格式通过，不表示远端密钥和权限已验证。首次分析或生成时才调用服务。没有密钥不会伪造模型结果。关闭云服务后可查看旧稿和已有视频；新的分析、创作和配音会被阻止，不会切换回本地方案。
@@ -52,3 +52,9 @@ npm run video:verify -- --job new-cloud-video
 - [CosyVoice HTTP/SSE API](https://help.aliyun.com/en/model-studio/cosyvoice-tts-http-api)
 - [音色与时间戳支持](https://help.aliyun.com/en/model-studio/cosyvoice-voice-list)
 - [百炼模型价格](https://help.aliyun.com/zh/model-studio/model-pricing)
+
+## 仅使用 Key
+
+没有工作空间 ID 时使用北京公共域名 `https://dashscope.aliyuncs.com`：文本为 `/compatible-mode/v1/chat/completions`，语音为 `/api/v1/services/audio/tts/SpeechSynthesizer`。填写 ID 后仍使用对应北京工作空间专属域名。不会将密钥自动重试到其他地域或任意地址。
+
+参考：[百炼 Base URL 总览](https://help.aliyun.com/zh/model-studio/base-url)、[北京接入域名](https://help.aliyun.com/zh/model-studio/beijing-access-information)。不同地域或套餐的 Key 可能有不同接口权限；当前配置适用于北京地域标准模型服务。

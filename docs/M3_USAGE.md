@@ -8,7 +8,7 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 npm run dev
 ```
 
-访问 http://127.0.0.1:3000 。端口被占用时可加 `-- --port 3002`。先在“国内模型设置”填写百炼北京地域工作空间 ID 和 Key，启用后保存。依赖 Chrome / Chromium、FFmpeg 与 ffprobe；完整导出已在 macOS 验证，但主流程不再依赖 macOS Tingting。
+访问 http://127.0.0.1:3000 。端口被占用时可加 `-- --port 3002`。先在“国内模型设置”填写百炼北京地域 Key（工作空间 ID 可选），启用后保存。依赖 Chrome / Chromium、FFmpeg 与 ffprobe；完整导出已在 macOS 验证，但主流程不再依赖 macOS Tingting。
 
 ## 从仓库到视频
 
