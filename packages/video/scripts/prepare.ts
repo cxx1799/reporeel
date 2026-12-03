@@ -14,7 +14,7 @@ if(!output.startsWith(path.join(root,'storage')+path.sep))throw new Error('Outpu
 const board=storyboardSchema.parse(await readJson(input));
 // Resolve and verify all inputs before any paid speech request.
 const assets=new Map<string,string>();
-for(const asset of board.assets){const p=await within(root,asset.path);if(asset.mediaType==='video'){if(path.extname(p)!=='.mp4'||!asset.durationSeconds||!asset.posterPath)throw new Error('Invalid normalized video asset');await within(root,asset.posterPath);}else if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(p).toLowerCase()))throw new Error('Only normalized raster/video assets are supported');assets.set(asset.id,p);}
+for(const asset of board.assets){if(asset.origin==='repository'&&asset.mediaRole!==undefined&&asset.mediaRole!=='project')throw new Error('Repository image ownership is unconfirmed. Recollect and review assets before paid speech.');const p=await within(root,asset.path);if(asset.mediaType==='video'){if(path.extname(p)!=='.mp4'||!asset.durationSeconds||!asset.posterPath)throw new Error('Invalid normalized video asset');await within(root,asset.posterPath);}else if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(p).toLowerCase()))throw new Error('Only normalized raster/video assets are supported');assets.set(asset.id,p);}
 for(const source of board.sources){const p=await within(root,source.path);const lines=(await fs.readFile(p,'utf8')).split('\n');if(source.endLine>lines.length)throw new Error(`Source range exceeds ${source.path}`);}
 const ttsName=arg('--tts','cosyvoice');
 if(!['macos-say','openai','cosyvoice'].includes(ttsName))throw new Error('Unknown TTS provider');

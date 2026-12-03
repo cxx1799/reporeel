@@ -10,3 +10,5 @@ export * from './cloud-storyboard';
 export * from './media';
 
 export * from './theme';
+
+export * from './media-policy';
