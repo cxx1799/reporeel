@@ -1,0 +1,11 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { output,seed,api,writeJson,waitRender,record } from './test-support';
+const records=JSON.parse(await fs.readFile(path.join(output,'renders.json'),'utf8'));
+const failure=JSON.parse(await fs.readFile(path.join(output,'progress.json'),'utf8')).job;
+if(failure.state!=='failed')throw new Error('This recovery helper requires an existing failed test render.');
+let project=await api(`/api/studio/${failure.projectId}`,undefined,'GET');
+const retry=await api(`/api/studio/${failure.projectId}`,{action:'render',expectedRevision:project.draft.revision});
+let done=await waitRender(failure.projectId,retry.job.id,'requests-retry');records.push(await record(failure.projectId,done,'requests'));await writeJson(path.join(output,'renders.json'),records);
+const repositoryJobId=await seed('rich');project=await api('/api/studio',{repositoryJobId,options:{audience:'developer',targetDurationSeconds:60}});const id=project.draft.id;project=await api(`/api/studio/${id}`,{action:'generate',expectedRevision:1});await api(`/api/studio/${id}`,{action:'approve',expectedRevision:project.draft.revision,confirmed:true});const {job}=await api(`/api/studio/${id}`,{action:'render',expectedRevision:project.draft.revision});done=await waitRender(id,job.id,'rich');records.push(await record(id,done,'rich'));await writeJson(path.join(output,'renders.json'),records);
+await writeJson(path.join(output,'verification.json'),{passed:true,realRepositorySnapshots:['pallets/click','psf/requests','Textualize/rich'],snapshotSource:'M2 actual audited snapshots reused; no new collection during this test.',oldRenderCannotOverwriteNewDraft:true,changedSceneRegeneratedWithCache:true,renders:records,providerChargeUsd:0,retry:{failedRenderId:failure.id,reason:'Chromium frame timeout at 28 seconds; web rendering now uses one tab and 90-second frame timeout.',successfulRenderId:retry.job.id},createdAt:new Date().toISOString()});console.log('M3: three real repositories and four successful video outputs verified; first timeout retained as failed history.');

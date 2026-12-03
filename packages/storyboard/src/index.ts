@@ -1,0 +1,42 @@
+import { z } from 'zod';
+const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
+const shortText = z.string().trim().min(1).max(28);
+const base = {
+  id, revision: z.number().int().positive(), title: shortText,
+  eyebrow: z.string().max(50).optional(),
+  narration: z.array(z.string().trim().min(1).max(30)).min(1).max(30),
+  claimIds: z.array(id).default([]),
+};
+export const sceneSchema = z.discriminatedUnion('layout', [
+  z.object({ ...base, layout: z.literal('title'), subtitle: z.string().max(120), bullets: z.array(z.string().max(36)).max(3) }),
+  z.object({ ...base, layout: z.literal('screenshot'), assetId: id, caption: z.string().max(100) }),
+  z.object({ ...base, layout: z.literal('code'), filename: z.string().max(80), code: z.array(z.string().max(92).refine(line => [...line].reduce((n,c) => n + (c.charCodeAt(0)>255?2:1),0)<=106, 'Code line is too wide')).min(1).max(13), highlightLines: z.array(z.number().int().min(1).max(13)).default([]) }),
+  z.object({ ...base, layout: z.literal('diagram'), nodes: z.array(z.object({ id, label: z.string().max(16), detail: z.string().max(24) })).min(2).max(4), note: z.string().max(100) }),
+]);
+export const storyboardSchema = z.object({
+  schemaVersion: z.literal(1), revision: z.number().int().positive(),
+  title: z.string().min(1).max(80), language: z.enum(['zh-CN','en-US']),
+  audience: z.string().min(1).max(200), targetDurationSeconds: z.number().min(10).max(180),
+  project: z.object({name:z.string().max(80), version:z.string().max(60), kind:z.enum(['local-demo','repository']), repositoryUrl:z.string().url().optional(), commitSha:z.string().regex(/^[a-f0-9]{40}$/).optional()}),
+  sources: z.array(z.object({id, path:z.string().min(1), startLine:z.number().int().positive(), endLine:z.number().int().positive(), url:z.string().url().optional()})),
+  claims: z.array(z.object({id,text:z.string().min(1),kind:z.enum(['fact','inference']),sourceIds:z.array(id).min(1)})),
+  assets: z.array(z.object({id,path:z.string().min(1),description:z.string().min(1),license:z.string().min(1)})),
+  scenes:z.array(sceneSchema).min(1).max(20),
+}).superRefine((value,ctx)=>{
+  const duplicate=(items:{id:string}[],label:string)=>{if(new Set(items.map(x=>x.id)).size!==items.length)ctx.addIssue({code:'custom',message:`Duplicate ${label} ID`});};
+  duplicate(value.scenes,'scene');duplicate(value.assets,'asset');duplicate(value.sources,'source');duplicate(value.claims,'claim');
+  const sourceIds=new Set(value.sources.map(x=>x.id)), claimIds=new Set(value.claims.map(x=>x.id)),assetIds=new Set(value.assets.map(x=>x.id));
+  for(const source of value.sources)if(source.endLine<source.startLine)ctx.addIssue({code:'custom',message:'Invalid source lines'});
+  for(const claim of value.claims)for(const ref of claim.sourceIds)if(!sourceIds.has(ref))ctx.addIssue({code:'custom',message:`Missing source ${ref}`});
+  for(const scene of value.scenes){
+    for(const ref of scene.claimIds)if(!claimIds.has(ref))ctx.addIssue({code:'custom',message:`Missing claim ${ref}`});
+    if(scene.layout==='screenshot'&&!assetIds.has(scene.assetId))ctx.addIssue({code:'custom',message:`Missing asset ${scene.assetId}`});
+    if(scene.layout==='code'&&scene.highlightLines.some(n=>n>scene.code.length))ctx.addIssue({code:'custom',message:'Code highlight exceeds line count'});
+  }
+  if(value.project.kind==='repository'&&(!value.project.repositoryUrl||!value.project.commitSha))ctx.addIssue({code:'custom',message:'Repository projects require URL and fixed commit SHA'});
+});
+export type Storyboard=z.infer<typeof storyboardSchema>;
+export type Scene=z.infer<typeof sceneSchema>;
+export interface Caption { text:string; startFrame:number; endFrame:number }
+export interface PreparedScene { scene:Scene; startFrame:number; durationInFrames:number; audioPath:string; imagePath?:string; imageLabel?:string; captions:Caption[] }
+export interface Manifest { schemaVersion:1; title:string; revision:number; fps:number; width:number; height:number; durationInFrames:number; scenes:PreparedScene[]; provenanceLabel:string }

@@ -1,0 +1,35 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { root,writeJson } from '../../video/scripts/common';
+const base='http://127.0.0.1:3001';
+const output=path.join(root,'storage/m2-ui');await fs.mkdir(output,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXECUTABLE??(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)});
+try{
+ const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});const page=await context.newPage();
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ await page.goto(base,{waitUntil:'networkidle'});
+ await page.getByLabel('公开 GitHub 仓库链接').fill('https://example.com/acme/demo');
+ await page.getByRole('button',{name:'读取并分析',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'GitHub'}).waitFor();
+ await page.getByLabel('公开 GitHub 仓库链接').fill('https://github.com/pallets/click');
+ await page.getByRole('button',{name:'读取并分析',exact:true}).click();
+ await page.locator('.analysis-result').waitFor({timeout:150000});
+ const meta=await page.locator('.result-meta').innerText();assert.match(meta,/pallets\/click/);
+ const first=page.locator('.observations details').first();await first.locator('summary').click();
+ const href=await first.getByRole('link').getAttribute('href');assert.match(href??'',/\/blob\/[a-f0-9]{40}\/.+#L\d+-L\d+/);
+ await page.getByRole('button',{name:'推断',exact:true}).click();assert.ok(await page.locator('.observations .inference').count()>0);assert.equal(await page.locator('.observations .fact').count(),0);
+ await page.getByRole('button',{name:'事实摘录',exact:true}).click();assert.ok(await page.locator('.observations .fact').count()>0);assert.equal(await page.locator('.observations .inference').count(),0);
+ await page.getByRole('button',{name:'全部结论',exact:true}).click();
+ const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'下载分析报告 ↗'}).click()]);await download.saveAs(path.join(output,'downloaded-analysis.md'));
+ assert.match(await fs.readFile(path.join(output,'downloaded-analysis.md'),'utf8'),/固定提交/);
+ await page.screenshot({path:path.join(output,'desktop-full.png'),fullPage:true});
+ await page.locator('.repo-tool').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,'desktop.png')});
+ const recoveredUrl=page.url();const mobile=await context.newPage();await mobile.setViewportSize({width:390,height:844});await mobile.goto(recoveredUrl,{waitUntil:'networkidle'});await mobile.locator('.analysis-result').waitFor({timeout:15000});assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await mobile.locator('.repo-tool').scrollIntoViewIfNeeded();await mobile.screenshot({path:path.join(output,'mobile.png')});
+ const foreign=await context.request.post(base+'/api/repositories',{headers:{origin:'https://evil.test'},data:{url:'https://github.com/pallets/click'}});assert.equal(foreign.status(),403);
+ const invalid=await context.request.get(base+'/api/repositories/not-a-job');assert.equal(invalid.status(),400);
+ assert.deepEqual(errors,[]);
+ await writeJson(path.join(output,'verification.json'),{passed:true,invalidUrlRejected:true,liveGithubAnalysis:true,sourceLinksFixedToCommit:true,kindFilters:true,markdownDownload:true,mobileNoHorizontalOverflow:true,refreshRecovery:true,crossOriginRejected:true,invalidJobIdRejected:true,pageErrors:errors,createdAt:new Date().toISOString()});
+ console.log('Live browser workflow, citations, filters, download, mobile layout and local API checks passed.');
+}finally{await browser.close();}

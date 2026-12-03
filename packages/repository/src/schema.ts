@@ -1,0 +1,28 @@
+import { z } from 'zod';
+export class RepositoryError extends Error {
+ constructor(public code:string,message:string,public status=400,public retryAt?:string){super(message);this.name='RepositoryError';}
+}
+export const limitsSchema=z.object({maxFiles:z.number().int().min(1).max(100).default(18),maxFileBytes:z.number().int().min(1024).max(200_000).default(200_000),maxTotalBytes:z.number().int().min(1024).max(2_000_000).default(2_000_000)});
+export type Limits=z.infer<typeof limitsSchema>;
+export const documentSchema=z.object({id:z.string(),path:z.string(),category:z.enum(['readme','config','docs','example','source']),url:z.string().url(),blobSha:z.string(),contentSha256:z.string(),bytes:z.number().int().nonnegative(),text:z.string(),lineCount:z.number().int().positive()});
+export const snapshotSchema=z.object({schemaVersion:z.literal(1),collectedAt:z.string(),repository:z.object({owner:z.string(),name:z.string(),url:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),requestedRef:z.string(),defaultBranch:z.string(),language:z.string().nullable(),description:z.string().nullable()}),limits:limitsSchema,documents:z.array(documentSchema),coverage:z.object({treeFiles:z.number(),eligibleFiles:z.number(),selectedFiles:z.number(),collectedFiles:z.number(),totalBytes:z.number(),omitted:z.array(z.object({path:z.string(),reason:z.string()})),warnings:z.array(z.string())})});
+export type SourceDocument=z.infer<typeof documentSchema>;
+export type Snapshot=z.infer<typeof snapshotSchema>;
+export const citationSchema=z.object({documentId:z.string(),startLine:z.number().int().positive(),endLine:z.number().int().positive(),quote:z.string().min(1).max(10000)}).strict();
+export const observationSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),kind:z.enum(['fact','inference']),category:z.enum(['purpose','usage','dependency','api','structure','limitation']),text:z.string().trim().min(1).max(1500),citations:z.array(citationSchema).min(1).max(5)}).strict();
+export const analysisContentSchema=z.object({observations:z.array(observationSchema).min(1).max(40),unknowns:z.array(z.string().min(1).max(500)).min(1).max(12)}).strict();
+export const analysisSchema=analysisContentSchema.extend({schemaVersion:z.literal(1),repositoryUrl:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),provider:z.enum(['extractive','openai-compatible']),model:z.string().optional(),createdAt:z.string(),reviewRequired:z.literal(true),warnings:z.array(z.string())});
+export type Observation=z.infer<typeof observationSchema>;
+export type Analysis=z.infer<typeof analysisSchema>;
+export type Citation=z.infer<typeof citationSchema>;
+export function validateCitations(input:unknown,snapshot:Snapshot){
+ const parsed=analysisContentSchema.parse(input);
+ if(new Set(parsed.observations.map(o=>o.id)).size!==parsed.observations.length)throw new RepositoryError('INVALID_ANALYSIS','分析中出现重复结论 ID。');
+ for(const observation of parsed.observations)for(const citation of observation.citations){
+  const doc=snapshot.documents.find(d=>d.id===citation.documentId);
+  if(!doc||citation.endLine<citation.startLine||citation.endLine>doc.lineCount)throw new RepositoryError('INVALID_CITATION','分析引用了不存在的资料或行号。');
+  const expected=doc.text.split('\n').slice(citation.startLine-1,citation.endLine).join('\n');
+  if(expected.trim()!==citation.quote.trim())throw new RepositoryError('INVALID_QUOTE','分析引用与资料原文不一致。');
+ }
+ return parsed;
+}

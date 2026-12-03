@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "title": "RepoReel · 从源码到讲解短片",
+  "language": "zh-CN",
+  "audience": "开发者与技术分享者",
+  "targetDurationSeconds": 60,
+  "project": {
+    "name": "RepoReel",
+    "version": "M1 开发预览",
+    "kind": "local-demo"
+  },
+  "sources": [
+    {
+      "id": "readme",
+      "path": "README.md",
+      "startLine": 1,
+      "endLine": 10
+    },
+    {
+      "id": "schema",
+      "path": "packages/storyboard/src/index.ts",
+      "startLine": 1,
+      "endLine": 24
+    },
+    {
+      "id": "prepare",
+      "path": "packages/video/scripts/prepare.ts",
+      "startLine": 29,
+      "endLine": 40
+    }
+  ],
+  "claims": [
+    {
+      "id": "local",
+      "text": "本片基于本地项目和手写分镜，不宣称自动分析已实现。",
+      "kind": "fact",
+      "sourceIds": [
+        "readme"
+      ]
+    },
+    {
+      "id": "structured",
+      "text": "四种画面使用结构化数据与校验。",
+      "kind": "fact",
+      "sourceIds": [
+        "schema"
+      ]
+    },
+    {
+      "id": "timing",
+      "text": "逐句合成配音并测量时长。",
+      "kind": "fact",
+      "sourceIds": [
+        "prepare"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "overview",
+      "path": "examples/assets/overview.png",
+      "description": "RepoReel 自有网页 overview 页签的真实截图，标为开发预览",
+      "license": "Project-authored UI; captured locally for this demo."
+    },
+    {
+      "id": "storyboard",
+      "path": "examples/assets/storyboard.png",
+      "description": "RepoReel 自有网页 storyboard 页签的真实截图，标为开发预览",
+      "license": "Project-authored UI; captured locally for this demo."
+    },
+    {
+      "id": "pipeline",
+      "path": "examples/assets/pipeline.png",
+      "description": "RepoReel 自有网页 pipeline 页签的真实截图，标为开发预览",
+      "license": "Project-authored UI; captured locally for this demo."
+    }
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "revision": 1,
+      "layout": "title",
+      "title": "让好项目，被看懂。",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "代码写好了，项目却不容易讲清楚。",
+        "这个工具，把资料、截图和旁白组织成短片。",
+        "先看一条真实可用的视频制作流程。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "subtitle": "RepoReel · 从项目资料到技术介绍视频",
+      "bullets": [
+        "有依据的内容",
+        "可编辑的分镜",
+        "清楚的画面"
+      ]
+    },
+    {
+      "id": "overview",
+      "revision": 1,
+      "layout": "screenshot",
+      "title": "从结构化资料开始",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "这里是项目自身的真实页面截图。",
+        "当前版本通过本地命令运行。",
+        "自动读取仓库，是后续阶段的能力。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "assetId": "overview",
+      "caption": "明确展示当前能力，区分已实现功能与未来计划。"
+    },
+    {
+      "id": "layouts",
+      "revision": 1,
+      "layout": "screenshot",
+      "title": "四种模板，讲不同的内容",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "开场介绍价值，截图展示界面。",
+        "代码解释关键结构，流程图串起步骤。",
+        "每一种画面，都来自固定模板。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "assetId": "storyboard",
+      "caption": "开场 / 截图 / 代码 / 流程图：保持一致的视觉语言。"
+    },
+    {
+      "id": "code",
+      "revision": 1,
+      "layout": "code",
+      "title": "分镜是数据，画面可复用",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "每一段旁白，对应一条字幕。",
+        "程序测量真实音频时长，再安排镜头。",
+        "不用按照文字长度猜测时间。"
+      ],
+      "claimIds": [
+        "structured",
+        "timing"
+      ],
+      "filename": "storyboard.json · 输入示例",
+      "code": [
+        "{",
+        "  \"id\": \"intro\",",
+        "  \"layout\": \"title\",",
+        "  \"title\": \"让好项目，被看懂。\",",
+        "  \"narration\": [",
+        "    \"代码写好了，项目却不容易讲清楚。\",",
+        "    \"先看一条真实可用的视频制作流程。\"",
+        "  ]",
+        "}"
+      ],
+      "highlightLines": [
+        3,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "id": "flow",
+      "revision": 1,
+      "layout": "diagram",
+      "title": "先审核内容，再生成成片",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "先确定脚本和截图，再合成语音。",
+        "字幕跟随逐句音频，镜头按顺序拼接。",
+        "最后导出视频、字幕和来源记录。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "nodes": [
+        {
+          "id": "a",
+          "label": "分镜数据",
+          "detail": "校验结构与来源"
+        },
+        {
+          "id": "b",
+          "label": "旁白与字幕",
+          "detail": "实际音频时长对齐"
+        },
+        {
+          "id": "c",
+          "label": "模板渲染",
+          "detail": "合成高清画面"
+        },
+        {
+          "id": "d",
+          "label": "导出成片",
+          "detail": "视频与记录"
+        }
+      ],
+      "note": "这是制作流程示意图，不是外部仓库的实际运行录屏。"
+    },
+    {
+      "id": "pipeline",
+      "revision": 1,
+      "layout": "screenshot",
+      "title": "一条能运行的本地制作链路",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "本次示例使用本机中文配音。",
+        "不需要模型密钥，也不执行陌生代码。",
+        "制作过程和输出结果，都保留记录。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "assetId": "pipeline",
+      "caption": "先验证成片质量，再扩展 AI 分析和网页编辑。"
+    },
+    {
+      "id": "outro",
+      "revision": 1,
+      "layout": "title",
+      "title": "把复杂，讲清楚。",
+      "eyebrow": "MILESTONE 01 / DEVELOPMENT PREVIEW",
+      "narration": [
+        "这就是第一个里程碑的目标。",
+        "用真实素材，做出一段可核实的项目短片。"
+      ],
+      "claimIds": [
+        "local"
+      ],
+      "subtitle": "从一个可播放的视频，走向可信的技术讲解工具。",
+      "bullets": [
+        "1080p MP4",
+        "独立字幕文件",
+        "来源与渲染报告"
+      ]
+    }
+  ]
+}

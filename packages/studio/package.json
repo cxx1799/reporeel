@@ -1,0 +1,16 @@
+{
+  "name": "@reporeel/studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@reporeel/repository": "0.1.0",
+    "@reporeel/storyboard": "0.1.0",
+    "zod": "^3.24.0",
+    "sharp": "^0.34.0"
+  }
+}

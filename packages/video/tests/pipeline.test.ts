@@ -1,0 +1,14 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { storyboardSchema } from '../src/schema';
+import { secondsToFrames,toSrt } from '../src/timing';
+import { root,within } from '../scripts/common';
+const board=JSON.parse(fs.readFileSync(path.join(root,'examples/storyboard.json'),'utf8'));
+test('example validates and covers all four layouts',()=>{const parsed=storyboardSchema.parse(board);assert.equal(new Set(parsed.scenes.map(s=>s.layout)).size,4);});
+test('invalid or fabricated source references are rejected',()=>{const invalid=structuredClone(board);invalid.claims[0].sourceIds=['fabricated'];assert.equal(storyboardSchema.safeParse(invalid).success,false);});
+test('missing screenshot assets are rejected',()=>{const invalid=structuredClone(board);invalid.assets=[];assert.equal(storyboardSchema.safeParse(invalid).success,false);});
+test('duplicate scene IDs are rejected',()=>{const invalid=structuredClone(board);invalid.scenes[1].id=invalid.scenes[0].id;assert.equal(storyboardSchema.safeParse(invalid).success,false);});
+test('caption timing follows measured audio, never truncating a cue',()=>{assert.equal(secondsToFrames(1.001),31);assert.throws(()=>secondsToFrames(NaN));assert.throws(()=>secondsToFrames(0));assert.equal(toSrt([{text:'你好',startFrame:0,endFrame:31},{text:'下一句',startFrame:31,endFrame:60}]),'1\n00:00:00,000 --> 00:00:01,033\n你好\n\n2\n00:00:01,033 --> 00:00:02,000\n下一句\n');});
+test('asset traversal outside project is rejected',async()=>{await assert.rejects(within(root,'../../../../etc/passwd'));});

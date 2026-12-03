@@ -1,0 +1,64 @@
+# 架构设计
+
+实施状态：M1 完成本地视频渲染；M2 已新增 packages/repository（GitHub 采集、来源、资料提取、可选模型接口）及本机异步任务 API。M3 已新增 packages/studio：大纲/分镜生成、不可变版本文件存储、乐观锁、图片处理与独立本机视频进程。数据库与 BullMQ 仍为 M4 设计。分镜协议位于 packages/storyboard/src/index.ts，仓库协议位于 packages/repository/src/schema.ts。
+
+M2 实际 API 为 POST /api/repositories、GET /api/repositories/:id 和 ?format=markdown。任务状态保存在 storage/repository-jobs，进程内执行、同一时刻一个任务、刷新可恢复结果；重启不能继续执行，返回 INTERRUPTED。以下 /api/projects 等仍为未来草案。
+
+M3 实际 API 位于 /api/studio：项目创建、GET/PUT、generate/approve/render、图片上传/读取、视频任务与 artifact 下载。FileStudio 负责同进程串行写入与 expectedRevision 比较；revisions/ 和 boards/ 不可覆盖。确认记录绑定当前版本，内容变更即失效。渲染只读取固定 boards/N.json，完成时只写自己的任务状态，不改 head。视频文件通过带 Range 的流响应提供。
+
+图片以服务端生成的 ID 保存，实际解码后去元数据并转成 PNG。来源文本按 ID 哈希命名，不使用远程路径作为本地写入路径。M1 prepare 的用户图片标签与自有示例截图标签已区分。
+
+当前网页渲染一次一个任务，Chromium 一页并发，单帧等待上限 90 秒，外层渲染进程超时 10 分钟。状态文件保留，但服务重启不会恢复执行。这是 M4 持久化队列之前的本机实现。
+
+## 技术决策
+
+网页/API：Next.js + TypeScript；持久化：PostgreSQL + Prisma；队列：BullMQ + Redis；视频：Remotion + FFmpeg；存储：本地文件起步，部署时 S3 兼容对象存储。模型与 TTS 各接一个供应商，再通过接口扩展。M1 不需要数据库和队列，先用本地文件验证视频链路。
+
+## 数据流
+
+采集 → SourceDocument → ProjectAnalysis（facts/inferences/unknowns）→ StoryboardRevision → 人工审核 → SceneAudio → RenderManifest → MP4/SRT/sources.json。
+
+网页服务创建任务并返回 taskId，worker 执行长任务。MVP 使用轮询读取状态。渲染与分析使用不同队列和并发限制。
+
+## 实体
+
+Project：仓库、固定 SHA、语言、听众。
+SourceDocument：路径、固定版本 URL、原文、哈希、行号。
+Claim：结论、事实/推断标记、来源 ID。
+StoryboardRevision：不可变版本、场景、用户确认时间。
+Asset：文件位置、类型、来源、授权说明、哈希。
+Job：阶段、输入版本、状态、尝试次数、取消标记、错误码、费用。
+Artifact：关联版本、视频/字幕/来源文件、生成参数。
+
+## API 草案（尚未实现）
+
+POST /api/projects：校验公开 GitHub URL 并创建项目。
+POST /api/projects/:id/analyze：启动采集分析任务。
+GET /api/jobs/:id：查询状态和可解释的进度。
+PUT /api/projects/:id/storyboard：带 expectedRevision 保存编辑；冲突返回 409。
+POST /api/projects/:id/assets：限制格式、大小的截图上传。
+POST /api/projects/:id/render：指定已确认 revision 与预算上限。
+POST /api/jobs/:id/cancel：请求取消，worker 在阶段边界检查。
+GET /api/projects/:id/artifacts：下载对应版本输出。
+
+## 采集限制初值
+
+仅 github.com 公开仓库及受控 GitHub API/原始文件地址；输入固定 owner/repo，拒绝内网或任意重定向。优先 README、文档、配置、示例，源码按需读取。初值：单文件 200 KB、最多 100 个文本文件、总文本 2 MB；超限提示并允许用户选子目录。跳过二进制、vendor、node_modules、构建文件和敏感配置。每次分析固定 SHA，禁止在分析期间混用分支新版本。
+
+## 渲染约定
+
+模板由确定性代码控制；AI 只输出经过 schema 校验的数据，不输出可执行 JSX/HTML。TTS 音频时长决定镜头长度，字幕使用真实时间标记或对齐结果。模板预留字幕安全区、限制文字长度和代码行数。缺失素材使用明确替代布局。
+
+## 失败与费用
+
+幂等键包含项目、revision、阶段、模型、声音、模板版本和内容哈希；缓存不得跨用户泄露。只对限流、超时等瞬态错误做有上限的重试。避免超时后盲目重复计费；供应商支持时保存请求 ID 并查询结果。任务输出写入独立临时目录，成功后原子发布。任务结束清理临时文件，成品设可配置保留期。
+
+## 安全与部署边界
+
+只读输入，不执行远程代码；防止提示注入，外部内容与系统指令分离。校验模型 JSON、引用 ID 和素材路径。不要向用户暴露服务端文件系统路径。渲染限制 CPU、内存和执行时间；用容器隔离，禁止任意命令插值。
+
+开源自托管版默认单用户、仅监听本机。公开托管前必须加认证、项目归属检查、下载授权、额度与速率限制；不能直接把开发服务暴露公网。后续接入任意网站时单独设计 SSRF、登录、访问权限和网页内容授权边界。
+
+## 国内模型增量
+
+2026-12-03：增加本机 /api/settings/cloud 配置入口和 studio rewrite 动作。Qwen Plus 基于 M2 证据生成结构化口语大纲，写入新 revision；CosyVoice HTTP SSE 整段语音与字词时间戳接入原 M1 渲染。storage/private 保存权限受限密钥、计费锁及费用预留记录。真实 API 质量尚待配置密钥验证；详见 DOMESTIC_MODELS.md。数据库/队列仍未迁移。

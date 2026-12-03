@@ -1,0 +1,3 @@
+import { handle,studio,mediaResponse } from '../../../../../../../server/studio';
+export const runtime='nodejs';
+export async function GET(request:Request,context:{params:Promise<{id:string;renderId:string}>}){return handle(request,async()=>{const {id,renderId}=await context.params;const kind=new URL(request.url).searchParams.get('type')??'video';const {file,filename}=await (await studio()).artifact(id,renderId,kind);return mediaResponse(request,file,filename,kind==='video'?'video/mp4':kind==='subtitles'?'application/x-subrip; charset=utf-8':'application/json; charset=utf-8',kind==='video');});}
