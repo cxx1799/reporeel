@@ -32,8 +32,10 @@ export function generateOutline(snapshot:Snapshot,analysis:Analysis,options:Opti
  return outlineSchema.parse({title:clip(`${name} · ${audienceLabel[options.audience]}介绍`,80),points});
 }
 export function codeExcerpt(snapshot:Snapshot,analysis:Analysis,claimIds:string[]){
- const observation=analysis.observations.find(o=>claimIds.includes(o.id)&&o.category==='api')??analysis.observations.find(o=>o.category==='api');
- const citation=observation?.citations[0];const doc=snapshot.documents.find(d=>d.id===citation?.documentId);
+ const codeDocument=(id:string)=>snapshot.documents.find(d=>d.id===id&&(d.category==='source'||d.category==='example'&&!/\.(md|rst|txt|json|toml|ya?ml)$/i.test(d.path)));
+ const eligible=analysis.observations.filter(o=>o.category==='api'&&o.citations.some(c=>codeDocument(c.documentId)));
+ const observation=eligible.find(o=>claimIds.includes(o.id))??eligible[0];
+ const citation=observation?.citations.find(c=>codeDocument(c.documentId));const doc=citation?codeDocument(citation.documentId):undefined;
  if(!doc||!citation)return null;
  const truncate=(line:string)=>{let out='',width=0;for(const c of line.replace(/\t/g,'  ')){const n=c.charCodeAt(0)>255?2:1;if(width+n>100||out.length>=88)return out+'…';width+=n;out+=c;}return out;};
  return {filename:clip(doc.path,80),code:doc.text.split('\n').slice(citation.startLine-1,Math.min(citation.startLine+6,doc.lineCount)).map(truncate),highlightLines:[1],claimId:observation!.id};

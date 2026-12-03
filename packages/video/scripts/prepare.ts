@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { storyboardSchema,type Manifest } from '../src/schema';
+import {defaultVideoTheme} from '@reporeel/storyboard';
 import { FPS,secondsToFrames,toSrt } from '../src/timing';
 import { arg,assertEmptyOutput,command,readJson,root,within,writeJson } from './common';
 import { MacOSSay,OpenAISpeech } from './tts';
@@ -13,7 +14,7 @@ if(!output.startsWith(path.join(root,'storage')+path.sep))throw new Error('Outpu
 const board=storyboardSchema.parse(await readJson(input));
 // Resolve and verify all inputs before any paid speech request.
 const assets=new Map<string,string>();
-for(const asset of board.assets){const p=await within(root,asset.path);if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(p).toLowerCase()))throw new Error('Only raster screenshot assets are supported');assets.set(asset.id,p);}
+for(const asset of board.assets){const p=await within(root,asset.path);if(asset.mediaType==='video'){if(path.extname(p)!=='.mp4'||!asset.durationSeconds||!asset.posterPath)throw new Error('Invalid normalized video asset');await within(root,asset.posterPath);}else if(!['.png','.jpg','.jpeg','.webp'].includes(path.extname(p).toLowerCase()))throw new Error('Only normalized raster/video assets are supported');assets.set(asset.id,p);}
 for(const source of board.sources){const p=await within(root,source.path);const lines=(await fs.readFile(p,'utf8')).split('\n');if(source.endLine>lines.length)throw new Error(`Source range exceeds ${source.path}`);}
 const ttsName=arg('--tts','cosyvoice');
 if(!['macos-say','openai','cosyvoice'].includes(ttsName))throw new Error('Unknown TTS provider');
@@ -28,7 +29,7 @@ const cloud=ttsName==='cosyvoice'?requireCloud(process.env.REPOREEL_CLOUD_SETTIN
 const cloudProvider=cloud?new CosyVoiceSpeech(root,cloud):null;
 await assertEmptyOutput(output);
 const publicDir=path.join(output,'public');await fs.mkdir(path.join(publicDir,'audio'),{recursive:true});await fs.mkdir(path.join(publicDir,'images'),{recursive:true});
-const manifest:Manifest={schemaVersion:1,title:board.title,revision:board.revision,fps:FPS,width:1920,height:1080,durationInFrames:0,scenes:[],provenanceLabel:board.project.kind==='local-demo'?'本地项目开发预览 · 手写分镜':'基于固定版本资料 · 非实际运行录屏'};
+const manifest:Manifest={theme:board.theme??defaultVideoTheme,schemaVersion:1,title:board.title,revision:board.revision,fps:FPS,width:1920,height:1080,durationInFrames:0,scenes:[],provenanceLabel:board.project.kind==='local-demo'?'本地项目开发预览 · 手写分镜':'基于固定版本资料 · 非实际运行录屏'};
 let cacheHits=0;let charge:number|null=0;
 const prepareScenes=async()=>{
 for(const scene of board.scenes){
@@ -47,15 +48,15 @@ for(const scene of board.scenes){
  // Each cue is padded to its frame boundary, so caption and audio timings cannot drift.
  const filter=segments.map((s,i)=>`[${i}:a]aresample=48000,apad,atrim=duration=${s.frames/FPS},asetpts=PTS-STARTPTS[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[out]`;
  await command('ffmpeg',['-hide_banner','-loglevel','error','-y',...segments.flatMap(s=>['-i',s.file]),'-filter_complex',filter,'-map','[out]','-ar','48000','-ac','1',path.join(publicDir,audioPath)]);
- let imagePath:string|undefined;
- if(scene.layout==='screenshot'){const source=assets.get(scene.assetId)!;imagePath=`images/${scene.assetId}${path.extname(source)}`;await fs.copyFile(source,path.join(publicDir,imagePath));}
- manifest.scenes.push({scene,startFrame:manifest.durationInFrames,durationInFrames:cursor+12,audioPath,imagePath,imageLabel:board.project.kind==='repository'?'用户提供图片 · 未验证对应功能':undefined,captions});manifest.durationInFrames+=cursor+12;
+ let imagePath:string|undefined,videoPath:string|undefined,visualDurationSeconds:number|undefined;let imageLabel:string|undefined;
+ if(scene.layout==='screenshot'){const source=assets.get(scene.assetId)!,asset=board.assets.find(a=>a.id===scene.assetId)!;imageLabel=asset.origin==='repository'?'仓库公开素材 · 非本次运行录屏':board.project.kind==='repository'?'用户提供图片 · 未验证对应功能':undefined;if(asset.mediaType==='video'){videoPath=`images/${scene.assetId}.mp4`;imagePath=`images/${scene.assetId}.png`;visualDurationSeconds=asset.durationSeconds;await fs.copyFile(source,path.join(publicDir,videoPath));await fs.copyFile(await within(root,asset.posterPath!),path.join(publicDir,imagePath));}else{imagePath=`images/${scene.assetId}${path.extname(source)}`;await fs.copyFile(source,path.join(publicDir,imagePath));}}
+ manifest.scenes.push({scene,startFrame:manifest.durationInFrames,durationInFrames:cursor+12,audioPath,imagePath,imageLabel,videoPath,visualDurationSeconds,captions});manifest.durationInFrames+=cursor+12;
  await Promise.all(segments.map(s=>fs.rm(s.file)));
 }
 };
 if(cloud)await paidTask(root,cloud,'speech',speechReserve(board.scenes.flatMap(s=>s.narration).join('')),prepareScenes);else await prepareScenes();
 await writeJson(path.join(output,'manifest.json'),manifest);
-await writeJson(path.join(output,'sources.json'),{project:board.project,revision:board.revision,sources:board.sources,claims:board.claims,assets:board.assets});
+await writeJson(path.join(output,'sources.json'),{project:board.project,revision:board.revision,theme:manifest.theme,sources:board.sources,claims:board.claims,assets:board.assets});
 const cues=manifest.scenes.flatMap(s=>s.captions.map(c=>({...c,startFrame:c.startFrame+s.startFrame,endFrame:c.endFrame+s.startFrame})));
 await fs.writeFile(path.join(output,'captions.srt'),toSrt(cues));
 await writeJson(path.join(output,'prepare-report.json'),{provider:cloudProvider?.name??provider.name,characters,cacheHits,providerChargeUsd:charge,costNote:charge===null?'Check provider billing. Beijing CosyVoice reference price: CNY 1 / 10,000 characters; task uses a conservative reserve, not an actual charge.':'Local speech, no provider API charge; electricity and hardware excluded.',prepareSeconds:(performance.now()-started)/1000,durationSeconds:manifest.durationInFrames/FPS,targetSeconds:board.targetDurationSeconds,captionTiming:cloud?'Whole scene speech; provider word timestamps grouped into captions, gaps held to the next cue; measured PCM duration padded once to frame boundary.':'One synthesized utterance per caption; measured WAV durations rounded up to frame boundaries.',createdAt:new Date().toISOString()});

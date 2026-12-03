@@ -5,7 +5,7 @@ export class RepositoryError extends Error {
 export const limitsSchema=z.object({maxFiles:z.number().int().min(1).max(100).default(18),maxFileBytes:z.number().int().min(1024).max(200_000).default(200_000),maxTotalBytes:z.number().int().min(1024).max(2_000_000).default(2_000_000)});
 export type Limits=z.infer<typeof limitsSchema>;
 export const documentSchema=z.object({id:z.string(),path:z.string(),category:z.enum(['readme','config','docs','example','source']),url:z.string().url(),blobSha:z.string(),contentSha256:z.string(),bytes:z.number().int().nonnegative(),text:z.string(),lineCount:z.number().int().positive()});
-export const snapshotSchema=z.object({schemaVersion:z.literal(1),collectedAt:z.string(),repository:z.object({owner:z.string(),name:z.string(),url:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),requestedRef:z.string(),defaultBranch:z.string(),language:z.string().nullable(),description:z.string().nullable()}),limits:limitsSchema,documents:z.array(documentSchema),coverage:z.object({treeComplete:z.boolean().optional(),treeFiles:z.number(),eligibleFiles:z.number(),selectedFiles:z.number(),collectedFiles:z.number(),totalBytes:z.number(),omitted:z.array(z.object({path:z.string(),reason:z.string()})),warnings:z.array(z.string())})});
+export const snapshotSchema=z.object({schemaVersion:z.literal(1),collectedAt:z.string(),repository:z.object({owner:z.string(),name:z.string(),url:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),requestedRef:z.string(),defaultBranch:z.string(),language:z.string().nullable(),description:z.string().nullable()}),limits:limitsSchema,documents:z.array(documentSchema),brandingCandidates:z.array(z.object({path:z.string(),kind:z.enum(['style','logo'])})).max(4).optional(),mediaCandidates:z.array(z.object({id:z.string().regex(/^repo_[a-f0-9]{20}$/),path:z.string(),kind:z.enum(['image','animation','video']),url:z.string().url(),bytes:z.number().nonnegative(),description:z.string().max(500),referencedBy:z.object({path:z.string(),line:z.number().int().positive()}).optional()})).max(12).optional(),coverage:z.object({treeComplete:z.boolean().optional(),treeFiles:z.number(),eligibleFiles:z.number(),selectedFiles:z.number(),collectedFiles:z.number(),totalBytes:z.number(),omitted:z.array(z.object({path:z.string(),reason:z.string()})),warnings:z.array(z.string())})});
 export type SourceDocument=z.infer<typeof documentSchema>;
 export type Snapshot=z.infer<typeof snapshotSchema>;
 export const citationSchema=z.object({documentId:z.string(),startLine:z.number().int().positive(),endLine:z.number().int().positive(),quote:z.string().min(1).max(10000)}).strict();
@@ -25,4 +25,16 @@ export function validateCitations(input:unknown,snapshot:Snapshot){
   if(expected.trim()!==citation.quote.trim())throw new RepositoryError('INVALID_QUOTE','分析引用与资料原文不一致。');
  }
  return parsed;
+}
+
+// Models select source ranges. The server can supply omitted quotes from the fixed snapshot;
+// quotes that a model DOES provide must still match exactly and are never silently repaired.
+const modelAnalysisContentSchema=analysisContentSchema.extend({unknowns:z.array(z.union([z.string().min(1).max(500),z.object({text:z.string().min(1).max(500)}).strict()])).min(1).max(12),observations:z.array(observationSchema.extend({citations:z.array(citationSchema.extend({quote:citationSchema.shape.quote.optional()})).min(1).max(5)})).min(1).max(40)});
+export function hydrateModelCitations(input:unknown,snapshot:Snapshot,visible:Map<string,number>){
+ const parsed=modelAnalysisContentSchema.parse(input);
+ return validateCitations({...parsed,unknowns:parsed.unknowns.map(item=>typeof item==='string'?item:item.text),observations:parsed.observations.map(observation=>({...observation,citations:observation.citations.map(ref=>{
+  const doc=snapshot.documents.find(d=>d.id===ref.documentId);
+  if(!doc||ref.endLine<ref.startLine||ref.endLine>doc.lineCount||ref.endLine>(visible.get(ref.documentId)??0))throw new RepositoryError('INVALID_CITATION','模型引用超出本次实际发送的资料行范围。');
+  return {...ref,quote:ref.quote??doc.text.split('\n').slice(ref.startLine-1,ref.endLine).join('\n')};
+ })}))},snapshot);
 }

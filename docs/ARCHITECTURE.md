@@ -70,3 +70,11 @@ GET /api/projects/:id/artifacts：下载对应版本输出。
 ## 云端创作主流程（当前默认）
 
 2026-12-03：网页仓库理解统一调用 Qwen Plus；FileStudio 在网页由 CreativeEngine 注入云端大纲和视觉分镜规划，不再创建模板大纲后再改写。分镜模型只输出受限 JSON 布局与文字；来源、源码、旁白、revision 和素材路径仍由本地组装器绑定。网页配音强制 CosyVoice，不再回退 macOS say。四个付费阶段各检查费用预留、共用计费锁，失败不自动重试。无配置时 API 提前返回 CLOUD_NOT_READY；旧稿和已有视频仍可读取。CLI 默认百炼与 CosyVoice，离线规则/本机声音仅可显式选择用于诊断。基础采集、校验、存储、图片规范化和 Remotion/FFmpeg 保留本地。详见 CLOUD_PIPELINE.md。
+
+## 仓库素材增量
+
+仓库快照新增可选 mediaCandidates，依据固定提交目录与 README/文档引用发现素材，兼容旧快照。工作台创建时导入；旧项目可显式 import-media，重新读取原 SHA 目录。GithubClient 共用受限二进制传输，拒绝外站与重定向。studio collectMedia 负责图像解码、动画/视频静音转码、大小/时长限制、来源记录与失败提示。模型只选择已存在的 assetId；素材路径、提交和旁白由本地校验绑定。prepare 将规范化 MP4/海报复制到渲染 public 目录，Remotion Loop + OffthreadVideo 播放真实片段；动画不再被压平。来源和授权待核对信息随 sources.json 导出。详见 REPOSITORY_MEDIA.md。
+
+## 仓库主题增量
+
+brandingCandidates 保存受限的样式/Logo 路径；studio inferRepositoryTheme 提取字面量与图片颜色，storyboard theme 协议承载受校验的十六进制色值和来源。主题由确定性程序计算与检查对比度，不交给模型生成 CSS。refresh-theme 创建新版本并重置确认；prepare 把主题冻结到 manifest/sources，工作台和 Remotion 共用颜色。历史文件没有主题时使用默认主题。详见 REPOSITORY_THEMES.md。

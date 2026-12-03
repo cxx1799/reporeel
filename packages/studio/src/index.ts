@@ -6,3 +6,7 @@ export * from './range';
 
 export * from './cloud';
 export * from './cloud-storyboard';
+
+export * from './media';
+
+export * from './theme';

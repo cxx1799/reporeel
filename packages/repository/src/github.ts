@@ -1,3 +1,4 @@
+import { discoverMedia,discoverBranding } from './media';
 import { createHash } from 'node:crypto';
 import { RepositoryError,limitsSchema,type Limits,type Snapshot,type SourceDocument } from './schema';
 export type FetchLike=(url:string,init?:RequestInit)=>Promise<Response>;
@@ -14,19 +15,20 @@ export function safeSubdir(input=''){
  if(value&&(value.startsWith('/')||value.includes('\\')||value.split('/').some(p=>!p||p==='.'||p==='..'||!/^[-\w.]+$/.test(p))))throw new RepositoryError('INVALID_SUBDIR','子目录只能使用相对目录名，不支持 .. 或绝对路径。');
  return value;
 }
-export async function limitedText(response:Response,maxBytes:number){
+export async function limitedBytes(response:Response,maxBytes:number){
  if(Number(response.headers.get('content-length'))>maxBytes){await response.body?.cancel();throw new RepositoryError('TOO_LARGE','远程内容超过读取上限。');}
- const reader=response.body?.getReader();if(!reader)return '';
+ const reader=response.body?.getReader();if(!reader)return Buffer.alloc(0);
  const chunks:Uint8Array[]=[];let size=0;
  try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.length;if(size>maxBytes)throw new RepositoryError('TOO_LARGE','远程内容超过读取上限。');chunks.push(next.value);}}
  catch(error){await reader.cancel();throw error;}finally{reader.releaseLock();}
- return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
+ return Buffer.concat(chunks);
 }
+export async function limitedText(response:Response,maxBytes:number){return new TextDecoder('utf-8',{fatal:true}).decode(await limitedBytes(response,maxBytes));}
 export class GithubClient {
  constructor(private fetcher:FetchLike=fetch,private token=process.env.GITHUB_TOKEN){}
- async read(url:string,maxBytes:number,api=false){
+ async bytes(url:string,maxBytes:number,api=false){
   const parsed=new URL(url);
-  if(parsed.protocol!=='https:'||parsed.port||!['api.github.com','raw.githubusercontent.com'].includes(parsed.hostname))throw new RepositoryError('UNSAFE_URL','远程地址不在 GitHub 读取白名单。');
+  if(parsed.protocol!=='https:'||parsed.port||parsed.username||parsed.password||parsed.hash||!['api.github.com','raw.githubusercontent.com'].includes(parsed.hostname))throw new RepositoryError('UNSAFE_URL','远程地址不在 GitHub 读取白名单。');
   let response:Response;
   try{response=await this.fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'User-Agent':'RepoReel-M2','Accept':api?'application/vnd.github+json':'text/plain',...(api?{'X-GitHub-Api-Version':'2022-11-28'}:{}),...(api&&parsed.hostname==='api.github.com'&&this.token?{Authorization:`Bearer ${this.token}`}:{})}});}
   catch{throw new RepositoryError('NETWORK_ERROR','GitHub 连接超时或不可达，请稍后重试。',502);}
@@ -38,7 +40,9 @@ export class GithubClient {
   if(response.status===404)throw new RepositoryError('NOT_FOUND','仓库、分支或文件不存在，或不可公开访问。',404);
   if(response.status===401||response.status===403)throw new RepositoryError('ACCESS_DENIED','GitHub 拒绝访问，请检查服务端凭据和仓库权限。',403);
   if(!response.ok)throw new RepositoryError('GITHUB_ERROR',`GitHub 返回 HTTP ${response.status}。`,502);
-  try{return await limitedText(response,maxBytes);}catch(error){if(error instanceof RepositoryError)throw error;throw new RepositoryError('INVALID_TEXT','文件不是有效 UTF-8 文本，或读取中断。');}
+  return limitedBytes(response,maxBytes);
+ }
+ async read(url:string,maxBytes:number,api=false){try{return new TextDecoder('utf-8',{fatal:true}).decode(await this.bytes(url,maxBytes,api));}catch(error){if(error instanceof RepositoryError)throw error;throw new RepositoryError('INVALID_TEXT','文件不是有效 UTF-8 文本，或读取中断。');}
  }
  async json(apiPath:string,maxBytes=1_000_000){try{return JSON.parse(await this.read(`https://api.github.com${apiPath}`,maxBytes,true));}catch(error){if(error instanceof RepositoryError)throw error;throw new RepositoryError('INVALID_RESPONSE','GitHub 返回了无效的数据。',502);}}
 }
@@ -87,7 +91,7 @@ export function selectFiles(tree:TreeEntry[],limits:Limits,subdir=''){
  for(const entry of ordered){if(accepted.length>=limits.maxFiles){omitted.push({path:entry.path,reason:'file-count-limit'});continue;}if(bytes+(entry.size??0)>limits.maxTotalBytes){omitted.push({path:entry.path,reason:'total-size-limit'});continue;}accepted.push(entry);bytes+=entry.size??0;}
  return {selected:accepted,omitted,eligibleFiles:ordered.length+omitted.filter(x=>x.reason==='file-size-limit'||x.reason==='symlink').length};
 }
-async function repositoryTree(client:GithubClient,repoPath:string,sha:string,deadline:number){
+export async function repositoryTree(client:GithubClient,repoPath:string,sha:string,deadline:number){
  let recursive:{tree?:TreeEntry[];truncated?:boolean}|undefined;
  try{recursive=await client.json(`${repoPath}/git/trees/${sha}?recursive=1`,4_000_000);}catch(error){if(!(error instanceof RepositoryError)||error.code!=='TOO_LARGE')throw error;}
  if(recursive&&!Array.isArray(recursive.tree))throw new RepositoryError('INVALID_RESPONSE','GitHub 没有返回有效目录。',502);
@@ -142,5 +146,5 @@ export async function collectRepository(input:string,options:{ref?:string;subdir
  const warnings=['本次只读选定资料，没有运行仓库、测试、安装命令或示例。','结构分析只覆盖已读取文件，不代表整个仓库。'];
  if(!inventory.complete)warnings.push('大仓库目录采用限额采样（最多 20 次目录请求、5000 个文件项），不是完整目录；未枚举的模块不会计入候选文件数。');
  if(omitted.length)warnings.push(`共有 ${omitted.length} 个候选文件因数量、体积或读取限制未纳入。`);
- return {schemaVersion:1,collectedAt:new Date().toISOString(),repository:{...locator,commitSha:sha,requestedRef,defaultBranch:metadata.default_branch,language:metadata.language??null,description:metadata.description??null},limits,documents,coverage:{treeComplete:inventory.complete,treeFiles:tree.filter(x=>x.type==='blob').length,eligibleFiles:selection.eligibleFiles,selectedFiles:selection.selected.length,collectedFiles:documents.length,totalBytes,omitted,warnings}};
+ return {brandingCandidates:discoverBranding(tree,locator.name),mediaCandidates:discoverMedia(tree,documents,{...locator,commitSha:sha,requestedRef,defaultBranch:metadata.default_branch,language:metadata.language??null,description:metadata.description??null}),schemaVersion:1,collectedAt:new Date().toISOString(),repository:{...locator,commitSha:sha,requestedRef,defaultBranch:metadata.default_branch,language:metadata.language??null,description:metadata.description??null},limits,documents,coverage:{treeComplete:inventory.complete,treeFiles:tree.filter(x=>x.type==='blob').length,eligibleFiles:selection.eligibleFiles,selectedFiles:selection.selected.length,collectedFiles:documents.length,totalBytes,omitted,warnings}};
 }
