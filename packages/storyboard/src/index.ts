@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import {explanationSchema,explanationErrors,type MotionTiming} from './motion';
+export * from './motion';
 import {videoThemeSchema,type VideoTheme} from './theme';
 export * from './theme';
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
@@ -10,6 +12,7 @@ const base = {
   claimIds: z.array(id).default([]),
 };
 export const sceneSchema = z.discriminatedUnion('layout', [
+  z.object({...base,layout:z.literal('explainer'),...explanationSchema.shape}),
   z.object({ ...base, layout: z.literal('title'), subtitle: z.string().max(120), bullets: z.array(z.string().max(36)).max(3) }),
   z.object({ ...base, layout: z.literal('screenshot'), assetId: id, caption: z.string().max(100) }),
   z.object({ ...base, layout: z.literal('code'), filename: z.string().max(80), code: z.array(z.string().max(92).refine(line => [...line].reduce((n,c) => n + (c.charCodeAt(0)>255?2:1),0)<=106, 'Code line is too wide')).min(1).max(13), highlightLines: z.array(z.number().int().min(1).max(13)).default([]) }),
@@ -34,15 +37,17 @@ export const storyboardSchema = z.object({
   for(const asset of value.assets){if(asset.mediaType==='video'&&(!asset.durationSeconds||!asset.posterPath))ctx.addIssue({code:'custom',message:'Video asset requires duration and poster'});if(asset.origin==='repository'&&(!asset.sourceUrl||!asset.sourcePath||asset.sourceCommitSha!==value.project.commitSha))ctx.addIssue({code:'custom',message:'Repository asset must match the fixed project commit'});}
   for(const scene of value.scenes){
     for(const ref of scene.claimIds)if(!claimIds.has(ref))ctx.addIssue({code:'custom',message:`Missing claim ${ref}`});
-    if(scene.layout==='screenshot'&&!assetIds.has(scene.assetId))ctx.addIssue({code:'custom',message:`Missing asset ${scene.assetId}`});
+    if(scene.layout==='explainer'){for(const error of explanationErrors(scene,scene.narration.join(''),scene.claimIds))ctx.addIssue({code:'custom',message:error});}
+    if(sceneAssetIds(scene).some(id=>!assetIds.has(id)))ctx.addIssue({code:'custom',message:`Missing asset ${sceneAssetIds(scene).join(",")}`});
     if(scene.layout==='code'&&scene.highlightLines.some(n=>n>scene.code.length))ctx.addIssue({code:'custom',message:'Code highlight exceeds line count'});
   }
   if(value.project.kind==='repository'&&(!value.project.repositoryUrl||!value.project.commitSha))ctx.addIssue({code:'custom',message:'Repository projects require URL and fixed commit SHA'});
 });
 export type Storyboard=z.infer<typeof storyboardSchema>;
 export type Scene=z.infer<typeof sceneSchema>;
+export function sceneAssetIds(scene:Scene){return scene.layout==='screenshot'?[scene.assetId]:scene.layout==='explainer'&&scene.insert?[scene.insert.assetId]:[];}
 export interface Caption { text:string; startFrame:number; endFrame:number }
-export interface PreparedScene { scene:Scene; startFrame:number; durationInFrames:number; audioPath:string; imagePath?:string; imageLabel?:string; videoPath?:string; visualDurationSeconds?:number; captions:Caption[] }
+export interface PreparedScene { motion?:MotionTiming; scene:Scene; startFrame:number; durationInFrames:number; audioPath:string; imagePath?:string; imageLabel?:string; videoPath?:string; visualDurationSeconds?:number; captions:Caption[] }
 export interface Manifest { theme?:VideoTheme; schemaVersion:1; title:string; revision:number; fps:number; width:number; height:number; durationInFrames:number; scenes:PreparedScene[]; provenanceLabel:string }
 
 export * from './budget';

@@ -153,3 +153,27 @@ test('model timeout is distinct from connection failure and bounded output optio
 test('model-selected source ranges get exact server quotes; forged or invisible ranges still fail',async()=>{const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),base=extractAnalysis(data);const omitted={observations:base.observations.map(o=>({...o,citations:o.citations.map(({quote,...ref})=>ref)})),unknowns:base.unknowns};const visible=new Map(data.documents.map(d=>[d.id,d.lineCount]));const filled=hydrateModelCitations(omitted,data,visible);assert.deepEqual(filled.observations,base.observations);const bad=structuredClone(base);bad.observations[0].citations[0].quote='invented';assert.throws(()=>hydrateModelCitations(bad,data,visible));assert.throws(()=>hydrateModelCitations(omitted,data,new Map()));const nonexistent=structuredClone(omitted);nonexistent.observations[0].citations[0].documentId='missing';assert.throws(()=>hydrateModelCitations(nonexistent,data,visible));});
 
 test('model unknown text objects normalize without accepting arbitrary object fields',async()=>{const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),base=extractAnalysis(data),visible=new Map(data.documents.map(d=>[d.id,d.lineCount]));const result=hydrateModelCitations({observations:base.observations,unknowns:[{text:'未执行运行测试。'}]},data,visible);assert.deepEqual(result.unknowns,['未执行运行测试。']);assert.throws(()=>hydrateModelCitations({observations:base.observations,unknowns:[{text:'未知',extra:'forged'}]},data,visible));});
+
+test('long model ranges split into exact complete-line citations without losing coverage',async()=>{
+ const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),doc=data.documents[0];
+ doc.text=Array.from({length:220},(_,i)=>`${i+1}: ${'original source '.repeat(6)}`).join('\n');doc.lineCount=220;
+ const full=doc.text.split('\n').slice(1,219).join('\n'),raw={observations:[{id:'long',kind:'fact',category:'structure',text:'目录观察',citations:[{documentId:doc.id,startLine:2,endLine:219}]}],unknowns:['待人工审核。']};
+ const visible=new Map([[doc.id,220]]);
+ for(const input of [raw,{...raw,observations:[{...raw.observations[0],citations:[{...raw.observations[0].citations[0],quote:full}]}]}]){
+  const result=hydrateModelCitations(input,data,visible),refs=result.observations[0].citations;
+  assert.ok(refs.length>1);assert.ok(refs.every(r=>r.quote.length<=10000));assert.equal(refs.map(r=>r.quote).join('\n'),full);
+  assert.equal(refs[0].startLine,2);assert.equal(refs.at(-1)!.endLine,219);for(let i=1;i<refs.length;i++)assert.equal(refs[i].startLine,refs[i-1].endLine+1);
+  validateCitations(result,data);
+ }
+ const forged={...raw,observations:[{...raw.observations[0],citations:[{...raw.observations[0].citations[0],quote:full.replace('original','forged')}]}]};
+ assert.throws(()=>hydrateModelCitations(forged,data,visible));assert.throws(()=>hydrateModelCitations(raw,data,new Map([[doc.id,218]])));
+});
+
+test('citation splitting retains single-line and per-observation limits',async()=>{
+ const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),doc=data.documents[0];
+ const raw={observations:[{id:'long',kind:'fact',category:'structure',text:'目录观察',citations:[{documentId:doc.id,startLine:1,endLine:1}]}],unknowns:['待审核。']};
+ doc.text='x'.repeat(10001);doc.lineCount=1;
+ assert.throws(()=>hydrateModelCitations(raw,data,new Map([[doc.id,1]])),(e:unknown)=>e instanceof RepositoryError&&e.code==='CITATION_LINE_TOO_LONG');
+ doc.text=Array.from({length:6},()=> 'x'.repeat(10000)).join('\n');doc.lineCount=6;raw.observations[0].citations[0].endLine=6;
+ assert.throws(()=>hydrateModelCitations(raw,data,new Map([[doc.id,6]])),(e:unknown)=>e instanceof RepositoryError&&e.code==='CITATION_RANGE_TOO_WIDE');
+});

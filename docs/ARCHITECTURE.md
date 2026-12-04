@@ -78,3 +78,11 @@ GET /api/projects/:id/artifacts：下载对应版本输出。
 ## 仓库主题增量
 
 brandingCandidates 保存受限的样式/Logo 路径；studio inferRepositoryTheme 提取字面量与图片颜色，storyboard theme 协议承载受校验的十六进制色值和来源。主题由确定性程序计算与检查对比度，不交给模型生成 CSS。refresh-theme 创建新版本并重置确认；prepare 把主题冻结到 manifest/sources，工作台和 Remotion 共用颜色。历史文件没有主题时使用默认主题。详见 REPOSITORY_THEMES.md。
+
+## 讲解动效增量
+
+分镜增加 explainer（flow/features）、来源绑定的 beats 和可选 insert。模型只生成视觉数据，程序校验精确旁白锚点、来源与素材归属；长原文引用可确定性收敛为短锚点。prepare 将锚点对齐整段配音时间戳，manifest 保存 motion；Remotion 渲染 SVG 动效与从切入帧开始的真实素材。animate API 动作保留原旁白数组，旧视频不变、新版本重新确认。详见 [动效说明](MOTION_EXPLAINERS.md)。
+
+## 长文档引用处理
+
+模型选中的连续行范围若超过单条引用的 10,000 字符上限，服务端先核对可见范围和模型自带引文，再按完整行拆成相邻引用；保留全部原文，不缩短或改写证据。单行超过上限、拆分后超过每结论 5 条引用、越界或伪造引文仍拒绝。weekly 真实失败响应已本地重放恢复，无新增模型调用；补充纯文档仓库提示以减少技术栈和编号混淆。

@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { storyboardSchema,type Manifest } from '../src/schema';
-import {defaultVideoTheme} from '@reporeel/storyboard';
+import {motionTiming} from '../src/motion';
+import {defaultVideoTheme,sceneAssetIds} from '@reporeel/storyboard';
 import { FPS,secondsToFrames,toSrt } from '../src/timing';
 import { arg,assertEmptyOutput,command,readJson,root,within,writeJson } from './common';
 import { MacOSSay,OpenAISpeech } from './tts';
@@ -34,9 +35,9 @@ let cacheHits=0;let charge:number|null=0;
 const prepareScenes=async()=>{
 for(const scene of board.scenes){
  console.log(`Preparing ${scene.id} (${scene.narration.length} cues)`);
- const captions=[];let cursor=0;const segments=[];
+ const captions=[];let words:{text:string;begin_time:number;end_time:number}[]|undefined;let cursor=0;const segments=[];
  if(cloudProvider){
- const raw=path.join(output,`${scene.id}-whole.wav`);const result=await cloudProvider.synthesizeScene(scene.narration.join(''),raw);cacheHits+=Number(result.cacheHit);charge=null;
+ const raw=path.join(output,`${scene.id}-whole.wav`);const result=await cloudProvider.synthesizeScene(scene.narration.join(''),raw);cacheHits+=Number(result.cacheHit);charge=null;words=result.words;
  const seconds=Number((await command('ffprobe',['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',raw])).trim());
  cursor=secondsToFrames(seconds);captions.push(...speechCaptions(result.words,cursor));segments.push({file:raw,frames:cursor});
 }else for(let i=0;i<scene.narration.length;i++){
@@ -49,8 +50,8 @@ for(const scene of board.scenes){
  const filter=segments.map((s,i)=>`[${i}:a]aresample=48000,apad,atrim=duration=${s.frames/FPS},asetpts=PTS-STARTPTS[a${i}]`).join(';')+';'+segments.map((_,i)=>`[a${i}]`).join('')+`concat=n=${segments.length}:v=0:a=1[out]`;
  await command('ffmpeg',['-hide_banner','-loglevel','error','-y',...segments.flatMap(s=>['-i',s.file]),'-filter_complex',filter,'-map','[out]','-ar','48000','-ac','1',path.join(publicDir,audioPath)]);
  let imagePath:string|undefined,videoPath:string|undefined,visualDurationSeconds:number|undefined;let imageLabel:string|undefined;
- if(scene.layout==='screenshot'){const source=assets.get(scene.assetId)!,asset=board.assets.find(a=>a.id===scene.assetId)!;imageLabel=asset.origin==='repository'?'仓库公开素材 · 非本次运行录屏':board.project.kind==='repository'?'用户提供图片 · 未验证对应功能':undefined;if(asset.mediaType==='video'){videoPath=`images/${scene.assetId}.mp4`;imagePath=`images/${scene.assetId}.png`;visualDurationSeconds=asset.durationSeconds;await fs.copyFile(source,path.join(publicDir,videoPath));await fs.copyFile(await within(root,asset.posterPath!),path.join(publicDir,imagePath));}else{imagePath=`images/${scene.assetId}${path.extname(source)}`;await fs.copyFile(source,path.join(publicDir,imagePath));}}
- manifest.scenes.push({scene,startFrame:manifest.durationInFrames,durationInFrames:cursor+12,audioPath,imagePath,imageLabel,videoPath,visualDurationSeconds,captions});manifest.durationInFrames+=cursor+12;
+ const assetId=sceneAssetIds(scene)[0];if(assetId){const source=assets.get(assetId)!,asset=board.assets.find(a=>a.id===assetId)!;imageLabel=asset.origin==='repository'?'仓库公开素材 · 非本次运行录屏':board.project.kind==='repository'?'用户提供图片 · 未验证对应功能':undefined;if(asset.mediaType==='video'){videoPath=`images/${assetId}.mp4`;imagePath=`images/${assetId}.png`;visualDurationSeconds=asset.durationSeconds;await fs.copyFile(source,path.join(publicDir,videoPath));await fs.copyFile(await within(root,asset.posterPath!),path.join(publicDir,imagePath));}else{imagePath=`images/${assetId}${path.extname(source)}`;await fs.copyFile(source,path.join(publicDir,imagePath));}}
+ manifest.scenes.push({motion:motionTiming(scene,cursor,captions,words,FPS),scene,startFrame:manifest.durationInFrames,durationInFrames:cursor+12,audioPath,imagePath,imageLabel,videoPath,visualDurationSeconds,captions});manifest.durationInFrames+=cursor+12;
  await Promise.all(segments.map(s=>fs.rm(s.file)));
 }
 };
