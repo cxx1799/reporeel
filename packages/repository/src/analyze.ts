@@ -1,7 +1,8 @@
+import {z} from 'zod';
 import { parse as parseToml } from 'smol-toml';
 import { jsonPropertyLines } from './manifest';
 import { topLevelDefinitions } from './python';
-import { analysisSchema,validateCitations,hydrateModelCitations,RepositoryError,type Analysis,type Snapshot,type SourceDocument,type Observation,type Citation } from './schema';
+import { analysisSchema,observationCategorySchema,validateCitations,hydrateModelCitations,RepositoryError,type Analysis,type Snapshot,type SourceDocument,type Observation,type Citation } from './schema';
 const injection=/ignore (?:all |previous |prior )*(?:instructions|prompts)|system prompt|忽略.{0,8}(指令|提示)|泄露.{0,8}(密钥|提示)|reveal.{0,15}(secret|token)/i;
 export function cite(doc:SourceDocument,start:number,end=start):Citation{
  const lines=doc.text.split('\n');return {documentId:doc.id,startLine:start,endLine:end,quote:lines.slice(start-1,end).join('\n')};
@@ -101,7 +102,17 @@ export function analysisInput(snapshot:Snapshot,maxCharacters=60000,maxObservati
  const input=JSON.stringify({repository:snapshot.repository,coverage:{...snapshot.coverage,omitted:snapshot.coverage.omitted.slice(0,30),omittedCount:snapshot.coverage.omitted.length},documents:evidence});
  return {system,input,visible};
 }
-export async function analyzeWithModel(snapshot:Snapshot,options:{apiKey?:string;baseUrl?:string;model?:string;fetcher?:typeof fetch;maxCharacters?:number;maxInputBytes?:number;enableThinking?:boolean;maxOutputTokens?:number;maxObservations?:number;timeoutMs?:number;onInvalidOutput?:(raw:string,reason:string)=>Promise<void>}={}):Promise<Analysis>{
+export function analysisResponseFormat(visible:Map<string,number>,maxObservations=18){
+ const boundedString=(maxLength:number)=>({type:'string',minLength:1,maxLength});
+ const schema={type:'object',additionalProperties:false,required:['observations','unknowns'],properties:{
+  observations:{type:'array',minItems:1,maxItems:Math.min(40,Math.max(1,Math.trunc(maxObservations))),items:{type:'object',additionalProperties:false,required:['id','kind','category','text','citations'],properties:{
+   id:{...boundedString(64),pattern:'^[a-zA-Z0-9_-]{1,64}$'},kind:{type:'string',enum:['fact','inference']},category:{type:'string',enum:observationCategorySchema.options},text:boundedString(1500),
+   citations:{type:'array',minItems:1,maxItems:5,items:{type:'object',additionalProperties:false,required:['documentId','startLine','endLine'],properties:{documentId:{type:'string',enum:[...visible.keys()]},startLine:{type:'integer',minimum:1},endLine:{type:'integer',minimum:1}}}}
+  }}},unknowns:{type:'array',minItems:1,maxItems:12,items:boundedString(500)}
+ }};
+ return {type:'json_schema',json_schema:{name:'repository_analysis',strict:true,schema}};
+}
+export async function analyzeWithModel(snapshot:Snapshot,options:{apiKey?:string;baseUrl?:string;model?:string;fetcher?:typeof fetch;structuredOutput?:boolean;maxCharacters?:number;maxInputBytes?:number;enableThinking?:boolean;maxOutputTokens?:number;maxObservations?:number;timeoutMs?:number;onInvalidOutput?:(raw:string,reason:string)=>Promise<void>}={}):Promise<Analysis>{
  const apiKey=options.apiKey??process.env.MODEL_API_KEY??process.env.OPENAI_API_KEY;
  const model=options.model??process.env.MODEL_NAME;
  const base=options.baseUrl??process.env.MODEL_BASE_URL??'https://api.openai.com/v1';
@@ -111,13 +122,13 @@ export async function analyzeWithModel(snapshot:Snapshot,options:{apiKey?:string
  const {system,input,visible}=analysisInput(snapshot,options.maxCharacters??60000,options.maxObservations??18);
  if(options.maxInputBytes&&Buffer.byteLength(system+input)>options.maxInputBytes)throw new RepositoryError('MODEL_INPUT_LIMIT','模型输入超过字节上限，请减少文件数量。');
  let response:Response;
- try{response=await (options.fetcher??fetch)(url.toString(),{method:'POST',redirect:'error',signal:AbortSignal.timeout(options.timeoutMs??90000),headers:{'Content-Type':'application/json',...(apiKey?{Authorization:`Bearer ${apiKey}`}:{})},body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:{type:'json_object'},max_tokens:options.maxOutputTokens??5000,...(options.enableThinking===undefined?{}:{enable_thinking:options.enableThinking})})});}catch(error){const timeout=error instanceof Error&&['TimeoutError','AbortError'].includes(error.name);throw new RepositoryError(timeout?'MODEL_TIMEOUT':'MODEL_NETWORK',timeout?'模型响应等待超时；未自动重试，以免重复计费。':'模型连接失败；未自动重试，以免重复计费。',timeout?504:502);}
+ try{response=await (options.fetcher??fetch)(url.toString(),{method:'POST',redirect:'error',signal:AbortSignal.timeout(options.timeoutMs??90000),headers:{'Content-Type':'application/json',...(apiKey?{Authorization:`Bearer ${apiKey}`}:{})},body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:options.structuredOutput?analysisResponseFormat(visible,options.maxObservations):{type:'json_object'},max_tokens:options.maxOutputTokens??5000,...(options.enableThinking===undefined?{}:{enable_thinking:options.enableThinking})})});}catch(error){const timeout=error instanceof Error&&['TimeoutError','AbortError'].includes(error.name);throw new RepositoryError(timeout?'MODEL_TIMEOUT':'MODEL_NETWORK',timeout?'模型响应等待超时；未自动重试，以免重复计费。':'模型连接失败；未自动重试，以免重复计费。',timeout?504:502);}
  if(!response.ok)throw new RepositoryError('MODEL_HTTP',`模型返回 HTTP ${response.status}；未自动重试。`,502);
- let content:ReturnType<typeof validateCitations>;let rawResponse='';
+ let content:ReturnType<typeof validateCitations>;let rawResponse='';let normalizedCategories=false;
  try{
   rawResponse=await (await import('./github')).limitedText(response,150000);const body=JSON.parse(rawResponse);
-  const raw=JSON.parse(body.choices?.[0]?.message?.content??'');content=hydrateModelCitations(raw,snapshot,visible);
+  const raw=JSON.parse(body.choices?.[0]?.message?.content??'');content=hydrateModelCitations(raw,snapshot,visible);normalizedCategories=raw.observations.some((o:{category:string},i:number)=>o.category!==content.observations[i].category);
   for(const obs of content.observations)for(const ref of obs.citations)if(ref.endLine>(visible.get(ref.documentId)??0))throw new Error('Quote outside model input');
- }catch(error){await options.onInvalidOutput?.(rawResponse,error instanceof Error?error.message:'Unknown validation error').catch(()=>{});throw new RepositoryError('INVALID_MODEL_OUTPUT','模型输出格式、来源或逐行引文校验失败；未将结果保存为有效分析。',502);}
- return analysisSchema.parse({...content,schemaVersion:1,repositoryUrl:snapshot.repository.url,commitSha:snapshot.repository.commitSha,provider:'openai-compatible',model,createdAt:new Date().toISOString(),reviewRequired:true,warnings:[...snapshot.coverage.warnings,'模型结果需人工审核：引文一致性不等于结论语义一定正确。','模型输入有字符上限，未显示的文件内容不参与本次分析。']});
+ }catch(error){await options.onInvalidOutput?.(rawResponse,error instanceof Error?error.message:'Unknown validation error').catch(()=>{});const detail=error instanceof RepositoryError?error.message:error instanceof z.ZodError&&error.issues.some(issue=>issue.path.at(-1)==='category')?'模型返回了未支持的结论分类。':'输出结构或逐行引文不符合要求。';throw new RepositoryError('INVALID_MODEL_OUTPUT',`模型输出校验失败：${detail}未将结果保存为有效分析；未自动重试。`,502);}
+ return analysisSchema.parse({...content,schemaVersion:1,repositoryUrl:snapshot.repository.url,commitSha:snapshot.repository.commitSha,provider:'openai-compatible',model,createdAt:new Date().toISOString(),reviewRequired:true,warnings:[...snapshot.coverage.warnings,...(normalizedCategories?['模型的 workflow / philosophy 分类已按明确含义归一化为 usage / purpose；结论与引用仍需核对。']:[]),'模型结果需人工审核：引文一致性不等于结论语义一定正确。','模型输入有字符上限，未显示的文件内容不参与本次分析。']});
 }

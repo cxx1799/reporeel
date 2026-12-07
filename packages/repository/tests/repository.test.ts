@@ -177,3 +177,38 @@ test('citation splitting retains single-line and per-observation limits',async()
  doc.text=Array.from({length:6},()=> 'x'.repeat(10000)).join('\n');doc.lineCount=6;raw.observations[0].citations[0].endLine=6;
  assert.throws(()=>hydrateModelCitations(raw,data,new Map([[doc.id,6]])),(e:unknown)=>e instanceof RepositoryError&&e.code==='CITATION_RANGE_TOO_WIDE');
 });
+
+test('known model category aliases normalize without changing facts or accepting arbitrary categories',async()=>{
+ const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),base=extractAnalysis(data),visible=new Map(data.documents.map(d=>[d.id,d.lineCount]));
+ for(const [alias,canonical] of [['workflow','usage'],['philosophy','purpose']]){
+  const raw=structuredClone(base) as any;raw.observations[0].category=alias;
+  const result=hydrateModelCitations({observations:raw.observations,unknowns:raw.unknowns},data,visible);
+  assert.equal(result.observations[0].category,canonical);assert.deepEqual({...result.observations[0],category:alias},raw.observations[0]);assert.equal(raw.observations[0].category,alias);
+  raw.observations[0].citations[0].quote='forged';assert.throws(()=>hydrateModelCitations({observations:raw.observations,unknowns:raw.unknowns},data,visible));
+ }
+ for(const unknown of ['custom-category','__proto__','constructor']){const raw=structuredClone(base) as any;raw.observations[0].category=unknown;assert.throws(()=>hydrateModelCitations({observations:raw.observations,unknowns:raw.unknowns},data,visible));}
+});
+
+test('strict analysis requests constrain categories and visible sources, with legacy providers still supported',async()=>{
+ const {observationCategorySchema}=await import('../src/schema');const data=await snapshot(),base=extractAnalysis(data);let calls=0;
+ for(const structuredOutput of [true,false]){
+  const result=await analyzeWithModel(data,{apiKey:'not-real',model:'mock',structuredOutput,maxObservations:8,fetcher:async(_url,init)=>{
+   calls++;const request=JSON.parse(init!.body as string),format=request.response_format;
+   if(structuredOutput){assert.equal(format.type,'json_schema');assert.equal(format.json_schema.strict,true);const schema=format.json_schema.schema;
+    assert.deepEqual(schema.properties.observations.items.properties.category.enum,observationCategorySchema.options);assert.equal(schema.properties.observations.maxItems,8);
+    assert.deepEqual(schema.properties.observations.items.properties.citations.items.properties.documentId.enum,data.documents.map(d=>d.id));
+    assert.equal(schema.properties.observations.items.properties.citations.items.additionalProperties,false);
+   }else assert.equal(format.type,'json_object');
+   const raw=structuredClone(base) as any;raw.observations[0].category='workflow';return Response.json({choices:[{message:{content:JSON.stringify({observations:raw.observations,unknowns:raw.unknowns})}}]});
+  }});assert.equal(result.observations[0].category,'usage');assert.ok(result.warnings.some(w=>w.includes('分类已')));
+ }
+ assert.equal(calls,2);
+});
+
+test('invalid categories and source errors have distinct safe messages and never retry',async()=>{
+ const data=await snapshot(),base=extractAnalysis(data);
+ for(const problem of ['category','quote']){let calls=0,diagnostics=0;const raw=structuredClone(base) as any;if(problem==='category')raw.observations[0].category='unsupported';else raw.observations[0].citations[0].quote='forged';
+ await assert.rejects(analyzeWithModel(data,{apiKey:'not-real',model:'mock',fetcher:async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({observations:raw.observations,unknowns:raw.unknowns})}}]});},onInvalidOutput:async()=>{diagnostics++;}}),(e:unknown)=>e instanceof RepositoryError&&e.code==='INVALID_MODEL_OUTPUT'&&e.message.includes(problem==='category'?'结论分类':'原文不一致'));
+ assert.equal(calls,1);assert.equal(diagnostics,1);
+ }
+});

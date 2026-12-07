@@ -9,7 +9,8 @@ export const snapshotSchema=z.object({schemaVersion:z.literal(1),collectedAt:z.s
 export type SourceDocument=z.infer<typeof documentSchema>;
 export type Snapshot=z.infer<typeof snapshotSchema>;
 export const citationSchema=z.object({documentId:z.string(),startLine:z.number().int().positive(),endLine:z.number().int().positive(),quote:z.string().min(1).max(10000)}).strict();
-export const observationSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),kind:z.enum(['fact','inference']),category:z.enum(['purpose','usage','dependency','api','structure','limitation']),text:z.string().trim().min(1).max(1500),citations:z.array(citationSchema).min(1).max(5)}).strict();
+export const observationCategorySchema=z.enum(['purpose','usage','dependency','api','structure','limitation']);
+export const observationSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),kind:z.enum(['fact','inference']),category:observationCategorySchema,text:z.string().trim().min(1).max(1500),citations:z.array(citationSchema).min(1).max(5)}).strict();
 export const analysisContentSchema=z.object({observations:z.array(observationSchema).min(1).max(40),unknowns:z.array(z.string().min(1).max(500)).min(1).max(12)}).strict();
 export const analysisSchema=analysisContentSchema.extend({schemaVersion:z.literal(1),repositoryUrl:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),provider:z.enum(['extractive','openai-compatible']),model:z.string().optional(),createdAt:z.string(),reviewRequired:z.literal(true),warnings:z.array(z.string())});
 export type Observation=z.infer<typeof observationSchema>;
@@ -41,8 +42,18 @@ function splitSourceRange(documentId:string,lines:string[],startLine:number):Cit
  if(chunk.length)refs.push({documentId,startLine:start,endLine:startLine+lines.length-1,quote:chunk.join('\n')});
  return refs;
 }
+// Only explicit semantic aliases are accepted; arbitrary categories still fail schema validation.
+export function normalizeModelCategories(input:unknown):unknown{
+ if(!input||typeof input!=='object'||!Array.isArray((input as {observations?:unknown}).observations))return input;
+ const data=input as Record<string,unknown>,aliases:Record<string,string>={workflow:'usage',philosophy:'purpose'};
+ return {...data,observations:(data.observations as unknown[]).map(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item))return item;
+  const observation=item as Record<string,unknown>,category=observation.category;
+  return typeof category==='string'&&Object.prototype.hasOwnProperty.call(aliases,category)?{...observation,category:aliases[category]}:item;
+ })};
+}
 export function hydrateModelCitations(input:unknown,snapshot:Snapshot,visible:Map<string,number>){
- const parsed=modelAnalysisContentSchema.parse(input);
+ const parsed=modelAnalysisContentSchema.parse(normalizeModelCategories(input));
  return validateCitations({...parsed,unknowns:parsed.unknowns.map(item=>typeof item==='string'?item:item.text),observations:parsed.observations.map(observation=>{
   const citations=observation.citations.flatMap(ref=>{
    const doc=snapshot.documents.find(d=>d.id===ref.documentId);

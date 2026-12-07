@@ -8,10 +8,11 @@ import { collectMedia } from './media';
 import { sceneSchema,storyboardSchema,scriptBudget,sceneAssetIds,type Scene,type Storyboard } from '@reporeel/storyboard';
 import { verifySnapshot,verifyAnalysis,type Snapshot,type Analysis } from '@reporeel/repository';
 import { uuid,optionsSchema,outlineSchema,editSchema,StudioError,type Draft,type Head,type StudioAsset,type Options,type ProjectView,type RenderJob,type Evidence,type Edit,type Outline } from './schema';
-import { generateCloudOutline } from './cloud';
+import { generateCloudOutline,compactCloudOutline,validateCloudOutline } from './cloud';
 import { generateOutline,generateStoryboard,codeExcerpt } from './generate';
 export interface Executor{(projectId:string,job:RenderJob,hooks:{stage:(state:'preparing'|'rendering'|'verifying',message:string)=>Promise<void>;progress:(value:number,message:string)=>void}):Promise<{durationSeconds:number}>}
 export interface CreativeEngine{
+ compact?:(analysis:Analysis,options:Options,outline:Outline)=>Promise<Outline>;
  outline:(snapshot:Snapshot,analysis:Analysis,options:Options)=>Promise<Outline>;
  storyboard:(snapshot:Snapshot,analysis:Analysis,options:Options,outline:Outline,paths:Record<string,string>,revision:number,assets:StudioAsset[])=>Promise<Storyboard>;
  beforeRender:()=>Promise<unknown>;
@@ -61,6 +62,21 @@ export class FileStudio {
   await this.record(id,next,{...head,revision:next.revision,approvedRevision:null});
  });return this.view(id);}
  async rewrite(id:string,expected:number){await this.serial(id,async()=>{const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);const {snapshot,analysis}=await this.data(id);const outline=this.creative?await this.creative.outline(snapshot,analysis,old.options):await generateCloudOutline(this.root,snapshot,analysis,old.options);const next:Draft={...old,revision:old.revision+1,outline,board:null,generationMode:'qwen-plus',updatedAt:new Date().toISOString()};await this.record(id,next,{...head,revision:next.revision,approvedRevision:null});});return this.view(id);}
+ async compact(id:string,expected:number,scope?:'outline'|'scenes'){
+  await this.serial(id,async()=>{
+   const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);
+   const fromScenes=scope==='scenes'||scope===undefined&&Boolean(old.board);
+   if(fromScenes&&!old.board)throw new StudioError('NO_STORYBOARD','当前没有可压缩的分镜。');
+   const outline=fromScenes?{...old.outline,points:old.board!.scenes.map(s=>({...old.outline.points.find(p=>p.id===s.id)!,title:s.title,summary:s.narration.join(''),claimIds:s.claimIds}))}:old.outline;
+   if(!scriptBudget(outline.points.map(p=>p.summary),old.options.targetDurationSeconds).overBy)return;
+   const {analysis}=await this.data(id);const result=this.creative?.compact?await this.creative.compact(analysis,old.options,outline):await compactCloudOutline(this.root,analysis,old.options,outline);
+   const binding=(p:Outline['points'][number])=>JSON.stringify([p.id,p.kind,p.title,p.claimIds,p.screenText,p.bullets]);
+   if(result.title!==outline.title||result.points.length!==outline.points.length||result.points.some((p,i)=>binding(p)!==binding(outline.points[i])))throw new StudioError('COMPACT_BINDING','压缩只能修改旁白，不能变更标题、段落或来源。');
+   validateCloudOutline(result,analysis,old.options);
+   const next:Draft={...old,revision:old.revision+1,outline:result,board:null,storyboardMode:undefined,generationMode:old.generationMode,updatedAt:new Date().toISOString()};
+   await this.record(id,next,{...head,revision:next.revision,approvedRevision:null});
+  });return this.view(id);
+ }
  async generate(id:string,expected:number,preserveNarration=false){await this.serial(id,async()=>{const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);if(preserveNarration&&!old.board)throw new StudioError('NO_STORYBOARD','请先生成分镜。');const outline=preserveNarration?{...old.outline,points:old.board!.scenes.map(scene=>({...old.outline.points.find(p=>p.id===scene.id)!,title:scene.title,summary:scene.narration.join(''),claimIds:scene.claimIds}))}:old.outline;assertScriptBudget(outline.points.map(p=>p.summary),old.options.targetDurationSeconds);const {snapshot,analysis}=await this.data(id);const revision=old.revision+1;const assets=annotateAssets(snapshot,await this.json<StudioAsset[]>(path.join(this.dir(id),'assets.json')));const paths=Object.fromEntries(snapshot.documents.map(d=>[d.id,path.relative(this.root,path.join(this.dir(id),'sources',`${createHash('sha256').update(d.id).digest('hex')}.txt`))]));const next={...old,revision,updatedAt:new Date().toISOString(),board:this.creative?await this.creative.storyboard(snapshot,analysis,old.options,outline,paths,revision,assets):generateStoryboard(snapshot,analysis,old.options,outline,paths,revision),storyboardMode:this.creative?'qwen-plus' as const:'template' as const};if(preserveNarration){if(!next.board.scenes.some(s=>s.layout==='explainer'))throw new StudioError('MODEL_MOTION','模型未生成讲解动效，原分镜保留，未自动重试。',502);next.board=storyboardSchema.parse({...next.board,scenes:next.board.scenes.map(scene=>({...scene,narration:old.board!.scenes.find(s=>s.id===scene.id)!.narration}))});}next.theme=old.theme??await inferRepositoryTheme(this.root,snapshot,assets,{allowNetwork:Boolean(snapshot.brandingCandidates)});next.board={...next.board,theme:next.theme};assertMediaBindings(snapshot,next.board,assets);await this.record(id,next,{...head,revision,approvedRevision:null});});return this.view(id);}
  async approve(id:string,expected:number,confirmed:boolean){if(!confirmed)throw new StudioError('CONFIRM_REQUIRED','请先核对脚本、来源和素材。');await this.serial(id,async()=>{const head=await this.head(id);this.current(head,expected);const draft=await this.draft(id,head.revision);if(!draft.board)throw new StudioError('NO_STORYBOARD','请先生成分镜。');const {snapshot}=await this.data(id);assertMediaBindings(snapshot,draft.board,await this.json<StudioAsset[]>(path.join(this.dir(id),'assets.json')));const chars=draft.board.scenes.flatMap(s=>s.narration).join('').length;if(chars>1200)throw new StudioError('CHARACTER_BUDGET','旁白超过 1200 字符，请精简后再生成。');assertScriptBudget(draft.board.scenes.flatMap(s=>s.narration),draft.options.targetDurationSeconds);await this.write(path.join(this.dir(id),'head.json'),{...head,approvedRevision:head.revision});});return this.view(id);}
  async upload(id:string,expected:number,buffer:Buffer,contentType:string,authorized:boolean){

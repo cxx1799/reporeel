@@ -12,3 +12,5 @@ export * from './media';
 export * from './theme';
 
 export * from './media-policy';
+
+export * from './compact';

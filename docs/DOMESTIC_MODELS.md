@@ -58,3 +58,9 @@ npm run video:verify -- --job new-cloud-video
 没有工作空间 ID 时使用北京公共域名 `https://dashscope.aliyuncs.com`：文本为 `/compatible-mode/v1/chat/completions`，语音为 `/api/v1/services/audio/tts/SpeechSynthesizer`。填写 ID 后仍使用对应北京工作空间专属域名。不会将密钥自动重试到其他地域或任意地址。
 
 参考：[百炼 Base URL 总览](https://help.aliyun.com/zh/model-studio/base-url)、[北京接入域名](https://help.aliyun.com/zh/model-studio/beijing-access-information)。不同地域或套餐的 Key 可能有不同接口权限；当前配置适用于北京地域标准模型服务。
+
+## 超长旁白处理
+
+“一键压缩旁白（优先免费）”先按完整句精简已保存的超长稿，无需模型或密钥。只有本地整句方案无法满足预算时，才在现有单次预算检查下调用一次千问；失败不自动重试。程序保留来源并验算字数、完整句，通过后另存版本。
+
+此操作不会调用配音或渲染；修改后的旁白下次导出通常需要重新配音。原稿和旧视频保留，需核对新稿、重新生成分镜并确认。自动删减不等于语义核验，请检查核心信息和条件是否仍充分。
