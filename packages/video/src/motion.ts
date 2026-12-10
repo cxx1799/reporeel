@@ -4,7 +4,7 @@ const normalized=(text:string)=>text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
 export function motionTiming(scene:Scene,frames:number,captions:Caption[],words?:Word[],fps=30):MotionTiming|undefined{
  if(scene.layout!=='explainer')return;
  const spoken=words?.map(w=>({text:normalized(w.text),frame:Math.floor(w.begin_time/1000*fps)}))??[];
- const joined=spoken.map(w=>w.text).join('');let approximate=false,sourceCursor=0;
+ const joined=spoken.map(w=>w.text).join('');let approximate=scene.timingBasis==='estimated',sourceCursor=0;
  function align(anchor:string){const needle=normalized(anchor),source=normalized(scene.narration.join('')),at=source.indexOf(needle,sourceCursor);sourceCursor=Math.max(sourceCursor,at+needle.length);
   const occurrence=needle?source.slice(0,Math.max(0,at)).split(needle).length-1:0;
   function findOccurrence(text:string){let position=-1;for(let i=0;i<=occurrence;i++){position=text.indexOf(needle,position+1);if(position<0)break;}return position;}

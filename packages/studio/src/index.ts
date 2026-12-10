@@ -14,3 +14,5 @@ export * from './theme';
 export * from './media-policy';
 
 export * from './compact';
+
+export * from './source-motion';

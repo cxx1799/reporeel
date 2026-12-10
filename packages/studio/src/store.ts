@@ -1,3 +1,4 @@
+import {enrichSourceBoard} from './source-motion';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID,createHash } from 'node:crypto';
@@ -62,6 +63,7 @@ export class FileStudio {
   await this.record(id,next,{...head,revision:next.revision,approvedRevision:null});
  });return this.view(id);}
  async rewrite(id:string,expected:number){await this.serial(id,async()=>{const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);const {snapshot,analysis}=await this.data(id);const outline=this.creative?await this.creative.outline(snapshot,analysis,old.options):await generateCloudOutline(this.root,snapshot,analysis,old.options);const next:Draft={...old,revision:old.revision+1,outline,board:null,generationMode:'qwen-plus',updatedAt:new Date().toISOString()};await this.record(id,next,{...head,revision:next.revision,approvedRevision:null});});return this.view(id);}
+ async enrich(id:string,expected:number){await this.serial(id,async()=>{const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);if(!old.board)throw new StudioError('NO_STORYBOARD','请先生成分镜。');const {snapshot}=await this.data(id);const board=enrichSourceBoard(old.board,snapshot);const revision=old.revision+1;await this.record(id,{...old,revision,updatedAt:new Date().toISOString(),board:{...board,revision}},{...head,revision,approvedRevision:null});});return this.view(id);}
  async compact(id:string,expected:number,scope?:'outline'|'scenes'){
   await this.serial(id,async()=>{
    const head=await this.head(id);this.current(head,expected);const old=await this.draft(id,head.revision);

@@ -1,3 +1,4 @@
+import {SourceMotion} from './SourceMotion';
 import React from 'react';
 import {interpolate,spring,useCurrentFrame,useVideoConfig} from 'remotion';
 import type {Scene,PreparedScene,VideoTheme} from '@reporeel/storyboard';
@@ -13,8 +14,9 @@ export function Explanation({item,theme}:{item:PreparedScene;theme:VideoTheme}){
  const starts=item.motion?.beatFrames??scene.beats.map((_,i)=>Math.floor(item.durationInFrames*i/(scene.beats.length+1)));
  const active=Math.max(0,starts.reduce((n,start,i)=>frame>=start?i:n,0)),beat=scene.beats[active],local=frame-starts[active],enter=spring({fps,frame:Math.max(0,local),config:{damping:20,stiffness:130}});
  const next=starts[active+1]??item.motion?.insertFrame??item.durationInFrames,progress=Math.min(1,Math.max(0,local/Math.max(1,next-starts[active])));
+ if(scene.mode==='document'||scene.mode==='pipeline')return <SourceMotion item={item} theme={theme}/>;
  return <div style={{height:590,position:'relative',overflow:'hidden'}}>
-  <div style={{fontSize:18,color:theme.muted,letterSpacing:3}}>CONCEPT IN MOTION · 文字概念演示</div>
+  <div style={{fontSize:18,color:theme.muted,letterSpacing:3}}>CONCEPT IN MOTION · 文字概念演示{scene.timingBasis==='estimated'?' · 切换位置估算':''}</div>
   {scene.mode==='features'?<>
    <div style={{position:'absolute',left:30,top:120,width:950,opacity:enter,transform:`translateY(${(1-enter)*35}px)`}}><div style={{fontSize:20,color:theme.accent,letterSpacing:4,marginBottom:25}}>讲解点 {String(active+1).padStart(2,'0')}</div><div style={{fontSize:92,lineHeight:1.2,fontWeight:750,letterSpacing:-2}}>{beat.label}</div><p style={{fontSize:35,lineHeight:1.6,color:theme.muted,maxWidth:900}}>{beat.detail}</p></div>
    <div style={{position:'absolute',right:95,top:105,width:390,height:330,display:'flex',alignItems:'center',justifyContent:'center',transform:`scale(${.8+enter*.2})`}}><div style={{position:'absolute',width:320,height:320,border:`1px solid ${theme.border}`,borderRadius:'50%',transform:`rotate(${frame*.22}deg)`,borderTop:`3px solid ${theme.accent}`}}/><div style={{position:'absolute',width:250,height:250,border:`1px dashed ${theme.border}`,borderRadius:'50%',transform:`rotate(${-frame*.3}deg)`}}/><MotionIcon kind={beat.icon} color={theme.accent} size={180} frame={local}/></div>

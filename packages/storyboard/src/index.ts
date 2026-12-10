@@ -19,6 +19,7 @@ export const sceneSchema = z.discriminatedUnion('layout', [
   z.object({ ...base, layout: z.literal('diagram'), nodes: z.array(z.object({ id, label: z.string().max(16), detail: z.string().max(24) })).min(2).max(4), note: z.string().max(100) }),
 ]);
 export const storyboardSchema = z.object({
+  visualWarnings:z.array(z.string().max(220)).max(40).optional(),
   schemaVersion: z.literal(1), revision: z.number().int().positive(),
   theme:videoThemeSchema.optional(),
   title: z.string().min(1).max(80), language: z.enum(['zh-CN','en-US']),
@@ -37,7 +38,10 @@ export const storyboardSchema = z.object({
   for(const asset of value.assets){if(asset.mediaType==='video'&&(!asset.durationSeconds||!asset.posterPath))ctx.addIssue({code:'custom',message:'Video asset requires duration and poster'});if(asset.origin==='repository'&&(!asset.sourceUrl||!asset.sourcePath||asset.sourceCommitSha!==value.project.commitSha))ctx.addIssue({code:'custom',message:'Repository asset must match the fixed project commit'});}
   for(const scene of value.scenes){
     for(const ref of scene.claimIds)if(!claimIds.has(ref))ctx.addIssue({code:'custom',message:`Missing claim ${ref}`});
-    if(scene.layout==='explainer'){for(const error of explanationErrors(scene,scene.narration.join(''),scene.claimIds))ctx.addIssue({code:'custom',message:error});}
+    if(scene.layout==='explainer'){
+     if(scene.mode==='document'&&scene.pages?.length!==scene.beats.length)ctx.addIssue({code:'custom',message:'Document motion requires one bound source page per beat'});
+     for(const [i,page] of (scene.pages??[]).entries()){const beat=scene.beats[i],claim=value.claims.find(c=>c.id===beat?.claimId),source=value.sources.find(s=>s.id===page.sourceId);if(!claim?.sourceIds.includes(page.sourceId)||!source||source.url!==page.url||page.focusLine<source.startLine||page.focusLine>source.endLine||page.focusLine<page.startLine||page.focusLine>=page.startLine+page.lines.length)ctx.addIssue({code:'custom',message:'Source page must match the beat citation'});}
+     for(const error of explanationErrors(scene,scene.narration.join(''),scene.claimIds))ctx.addIssue({code:'custom',message:error});}
     if(sceneAssetIds(scene).some(id=>!assetIds.has(id)))ctx.addIssue({code:'custom',message:`Missing asset ${sceneAssetIds(scene).join(",")}`});
     if(scene.layout==='code'&&scene.highlightLines.some(n=>n>scene.code.length))ctx.addIssue({code:'custom',message:'Code highlight exceeds line count'});
   }
