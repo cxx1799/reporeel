@@ -23,3 +23,20 @@ test('presentation compatibility recovers estimated cues, generic icons and one 
  assert.deepEqual(raw,before);assert.equal(scene.timingBasis,'estimated');assert.equal(scene.beats[0].icon,'document');assert.deepEqual(scene.claimIds,edited.points[0].claimIds);assert.equal(scene.narration.join(''),edited.points[0].summary);assert.ok(scene.beats.every(b=>edited.points[0].summary.includes(b.anchor)));assert.equal(scene.pages!.length,2);assertSourcePages(snapshot,result);assert.ok(result.visualWarnings!.some(w=>w.includes('估算')));assert.ok(result.visualWarnings!.some(w=>w.includes('图标')));
  for(const invalid of ['source','line','claim']){const changed=structuredClone(raw);if(invalid==='source')changed.scenes[0].sources[0].sourceId='invented';if(invalid==='line')changed.scenes[0].sources[0].line=999;if(invalid==='claim')changed.scenes[0].beats[0].claimId='invented';assert.throws(()=>applyCloudVisuals(changed,snapshot,analysis,options,edited,paths,3),invalid);}
 });
+
+test('resilient visuals isolate bad scenes without admitting forged media or evidence',async()=>{
+ const {compileResilientVisuals,captions}=await import('../src'),{snapshot,analysis,options,outline,paths}=setup();
+ const raw={scenes:outline.points.map(p=>({id:p.id,layout:'title',subtitle:'资料说明',bullets:[]}))} as any;
+ for(const bad of [{layout:'screenshot',assetId:'third-party',caption:'虚构截图'},{layout:'explainer',mode:'document',beats:[{label:'过长'.repeat(100)}]},{layout:'code',highlightLines:[999]},{layout:'explainer',mode:'document',beats:[{anchor:'资料',label:'原文',detail:'核对',icon:'document',claimId:'forged'}]}]){
+  const input=structuredClone(raw);input.scenes[1]={id:outline.points[1].id,...bad};const board=compileResilientVisuals(input,snapshot,analysis,options,outline,paths,3);
+  assert.equal(board.visualQuality,'mixed');assert.deepEqual(board.recoveredSceneIds,[outline.points[1].id]);assert.equal(board.assets.length,0);assert.deepEqual(board.scenes.map(s=>s.narration.join('')),outline.points.map(p=>p.summary));assertSourcePages(snapshot,board);
+ }
+ for(const value of [undefined,{scenes:[]},{scenes:[raw.scenes[0],raw.scenes[0]]}]){const board=compileResilientVisuals(value,snapshot,analysis,options,outline,paths,3);assert.equal(board.visualQuality,'source-fallback');assertSourcePages(snapshot,board);}
+ const text='Read the README and source code, then review the documented workflow before using the tool.';assert.equal(captions(text).join(''),text);assert.ok(captions(text).every(s=>s.length<=30));
+});
+
+test('generated long scripts are fitted for free with the original revision retained',async()=>{
+ const {generateStoryboard}=await import('../src'),root=await fs.mkdtemp(path.join(os.tmpdir(),'reporeel-auto-fit-'));try{const {snapshot,analysis,options,outline}=setup();let calls=0;const long={...outline,points:outline.points.map(p=>({...p,claimIds:p.kind==='limits'?p.claimIds:p.claimIds.length?p.claimIds:[analysis.observations[0].id],summary:'保留本段用途。'+('这是可删除的补充说明。'.repeat(20))}))};
+ const store=new FileStudio(root,undefined,{outline:async()=>{calls++;return long;},storyboard:async(s,a,o,l,p,r)=>generateStoryboard(s,a,o,l,p,r),beforeRender:async()=>{}});const result=await store.create(randomUUID(),snapshot,analysis,options);assert.equal(calls,1);assert.equal(result.draft.revision,2);assert.equal(result.scriptBudget.overBy,0);assert.ok(result.draft.automationNotes?.length);const original=JSON.parse(await fs.readFile(path.join(store.dir(result.draft.id),'revisions/1.json'),'utf8'));assert.deepEqual(original.outline,long);assert.equal(result.approved,false);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});

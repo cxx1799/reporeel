@@ -8,7 +8,7 @@ const shortText = z.string().trim().min(1).max(28);
 const base = {
   id, revision: z.number().int().positive(), title: shortText,
   eyebrow: z.string().max(50).optional(),
-  narration: z.array(z.string().trim().min(1).max(30)).min(1).max(30),
+  narration: z.array(z.string().min(1).max(30).refine(s=>Boolean(s.trim()),"Narration must contain text")).min(1).max(30),
   claimIds: z.array(id).default([]),
 };
 export const sceneSchema = z.discriminatedUnion('layout', [
@@ -19,6 +19,7 @@ export const sceneSchema = z.discriminatedUnion('layout', [
   z.object({ ...base, layout: z.literal('diagram'), nodes: z.array(z.object({ id, label: z.string().max(16), detail: z.string().max(24) })).min(2).max(4), note: z.string().max(100) }),
 ]);
 export const storyboardSchema = z.object({
+  visualQuality:z.enum(['model','mixed','source-fallback']).optional(),recoveredSceneIds:z.array(id).max(20).optional(),
   visualWarnings:z.array(z.string().max(220)).max(40).optional(),
   schemaVersion: z.literal(1), revision: z.number().int().positive(),
   theme:videoThemeSchema.optional(),
@@ -55,3 +56,10 @@ export interface PreparedScene { motion?:MotionTiming; scene:Scene; startFrame:n
 export interface Manifest { theme?:VideoTheme; schemaVersion:1; title:string; revision:number; fps:number; width:number; height:number; durationInFrames:number; scenes:PreparedScene[]; provenanceLabel:string }
 
 export * from './budget';
+
+// Caption boundaries retain spaces so the speech text stays identical after schema parsing.
+export function splitNarration(text:string):string[]{
+ const chunks:string[]=[];let rest=text;
+ while(rest){if(rest.length<=30){chunks.push(rest);break;}let end=30;for(let i=29;i>=12;i--)if(/[，。！？；,.!?;]/.test(rest[i])){end=i+1;break;}chunks.push(rest.slice(0,end));rest=rest.slice(end);}
+ return chunks.filter(Boolean);
+}

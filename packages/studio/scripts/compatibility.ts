@@ -1,0 +1,20 @@
+/** Offline replay only. Never executes sampled repositories or calls a provider. */
+import fs from 'node:fs/promises';import path from 'node:path';
+import {verifySnapshot,verifyAnalysis,extractAnalysis,analysisInput,reviewModelAnalysis,parseModelJson} from '@reporeel/repository';
+import {generateOutline,compileResilientVisuals,assertSourcePages} from '../src';
+const root=process.cwd(),folder=path.join(root,'storage/repository-jobs'),cases:any[]=[],replays:any[]=[],snapshots:any[]=[];
+for(const id of await fs.readdir(folder).catch(()=>[])){try{const snapshot=verifySnapshot(JSON.parse(await fs.readFile(path.join(folder,id,'snapshot.json'),'utf8')));snapshots.push(snapshot);if(cases.some(c=>c.repository===snapshot.repository.url))continue;
+ let analysis,origin='saved-analysis';try{analysis=verifyAnalysis(JSON.parse(await fs.readFile(path.join(folder,id,'analysis.json'),'utf8')),snapshot);}catch{analysis=extractAnalysis(snapshot);origin='extractive-diagnostic';}
+ const options={audience:'developer' as const,targetDurationSeconds:90 as const},outline=generateOutline(snapshot,analysis,options),paths=Object.fromEntries(snapshot.documents.map(d=>[d.id,'storage/diagnostic/'+d.id+'.txt']));
+ const plans={scenes:outline.points.map(p=>({id:p.id,layout:'title',subtitle:'固定版本资料',bullets:[]}))};
+ const variants=[plans,undefined,{scenes:plans.scenes.map((s,i)=>i===1?{...s,layout:'screenshot',assetId:'foreign',caption:'invented'}:s)},{scenes:[plans.scenes[0],plans.scenes[0]]}];
+ const results=variants.map(raw=>{const board=compileResilientVisuals(raw,snapshot,analysis,options,outline,paths,1);assertSourcePages(snapshot,board);if(board.scenes.some((s,i)=>s.narration.join('')!==outline.points[i].summary.trim()))throw Error('Narration changed');if(board.assets.length)throw Error('Unverified asset admitted');return board.visualQuality;});
+ cases.push({repository:snapshot.repository.url,language:snapshot.repository.language,commitSha:snapshot.repository.commitSha,origin,documents:snapshot.documents.length,visibleDocuments:analysisInput(snapshot,16000).visible.size,variants:results,status:'passed'});
+ }catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')continue;cases.push({jobId:id,status:'failed',message:error instanceof Error?error.message:String(error)});}}
+const diag=path.join(root,'storage/private/model-diagnostics');
+for(const file of await fs.readdir(diag).catch(()=>[])){const record=JSON.parse(await fs.readFile(path.join(diag,file),'utf8'));if(record.stage!=='analysis')continue;try{const payload=parseModelJson(JSON.parse(record.raw).choices[0].message.content) as any;const ids=payload.observations.flatMap((o:any)=>(o.citations??[]).map((c:any)=>c.documentId));const snapshot=snapshots.find(s=>ids.length&&ids.every((id:string)=>s.documents.some((d:any)=>d.id===id))&&(!record.context?.commitSha||s.repository.commitSha===record.context.commitSha));if(!snapshot){replays.push({file,status:'unmatched'});continue;}
+ const visible=record.context?.visibleLineRanges?new Map<string,number>(record.context.visibleLineRanges.map((r:any)=>[r.documentId,r.endLine])):analysisInput(snapshot,16000,8,'legacy-prefix').visible;
+ const result=reviewModelAnalysis(payload,snapshot,visible);replays.push({file,repository:snapshot.repository.url,status:'recovered',quality:result.quality,retained:result.observations.length,rejected:result.rejected.length,visibility:record.context?'recorded':'legacy-prefix-16000'});
+ }catch(error){replays.push({file,status:'blocked',reason:error instanceof Error?error.message:String(error)});}}
+const report={createdAt:new Date().toISOString(),mode:'offline',scope:'Local fixed snapshots and historical responses; not a fresh-model success rate.',cases,replays,passed:cases.filter(c=>c.status==='passed').length,failed:cases.filter(c=>c.status==='failed').length};
+await fs.mkdir(path.join(root,'storage/compatibility'),{recursive:true});await fs.writeFile(path.join(root,'storage/compatibility/offline.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));if(!cases.length||report.failed)process.exitCode=1;

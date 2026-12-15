@@ -22,7 +22,8 @@
     "repo:analyze": "node --import tsx packages/repository/scripts/analyze.ts",
     "repo:verify": "node --import tsx packages/repository/scripts/verify.ts",
     "repo:smoke": "node --import tsx packages/repository/scripts/smoke.ts",
-    "studio:smoke": "node --import tsx packages/studio/scripts/smoke.ts"
+    "studio:smoke": "node --import tsx packages/studio/scripts/smoke.ts",
+    "compat:regression": "node --import tsx packages/studio/scripts/compatibility.ts"
   },
   "devDependencies": {
     "node": "^22.0.0",

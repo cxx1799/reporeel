@@ -80,7 +80,7 @@ export function selectFiles(tree:TreeEntry[],limits:Limits,subdir=''){
   if((item.size??0)>limits.maxFileBytes){omitted.push({path:item.path,reason:'file-size-limit'});continue;}
   groups[category].push(item);
  }
- const score=(entry:TreeEntry)=>{const base=entry.path.split('/').at(-1)!;const priority=/^(__init__|core|api|sessions|console|main|__main__|quickstart|usage|index)\./i.test(base)?-20:0;return entry.path.split('/').length*10+priority+(base.startsWith('_')&&!base.startsWith('__')?25:0);};
+ const score=(entry:TreeEntry)=>{const base=entry.path.split('/').at(-1)!;const priority=/^readme(?:\.(md|markdown|rst|txt))?$/i.test(base)?-5:/^(__init__|core|api|sessions|console|main|__main__|quickstart|usage|index)\./i.test(base)?-20:0;return entry.path.split('/').length*10+priority+(base.startsWith('_')&&!base.startsWith('__')?25:0);};
  for(const entries of Object.values(groups))entries.sort((a,b)=>score(a)-score(b)||a.path.localeCompare(b.path));
  const ordered:TreeEntry[]=[];
  // Interleave categories so a smaller maxFiles still includes core code and documents.

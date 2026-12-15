@@ -16,3 +16,5 @@ export * from './media-policy';
 export * from './compact';
 
 export * from './source-motion';
+
+export * from './evidence-outline';

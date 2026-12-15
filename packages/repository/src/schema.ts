@@ -12,7 +12,7 @@ export const citationSchema=z.object({documentId:z.string(),startLine:z.number()
 export const observationCategorySchema=z.enum(['purpose','usage','dependency','api','structure','limitation']);
 export const observationSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),kind:z.enum(['fact','inference']),category:observationCategorySchema,text:z.string().trim().min(1).max(1500),citations:z.array(citationSchema).min(1).max(5)}).strict();
 export const analysisContentSchema=z.object({observations:z.array(observationSchema).min(1).max(40),unknowns:z.array(z.string().min(1).max(500)).min(1).max(12)}).strict();
-export const analysisSchema=analysisContentSchema.extend({schemaVersion:z.literal(1),repositoryUrl:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),provider:z.enum(['extractive','openai-compatible']),model:z.string().optional(),createdAt:z.string(),reviewRequired:z.literal(true),warnings:z.array(z.string())});
+export const analysisSchema=analysisContentSchema.extend({quality:z.enum(['complete','partial']).optional(),rejectedObservations:z.array(z.object({id:z.string().max(64),reason:z.string().max(250)})).max(40).optional(),schemaVersion:z.literal(1),repositoryUrl:z.string().url(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),provider:z.enum(['extractive','openai-compatible']),model:z.string().optional(),createdAt:z.string(),reviewRequired:z.literal(true),warnings:z.array(z.string())});
 export type Observation=z.infer<typeof observationSchema>;
 export type Analysis=z.infer<typeof analysisSchema>;
 export type Citation=z.infer<typeof citationSchema>;
@@ -57,10 +57,13 @@ export function hydrateModelCitations(input:unknown,snapshot:Snapshot,visible:Ma
  return validateCitations({...parsed,unknowns:parsed.unknowns.map(item=>typeof item==='string'?item:item.text),observations:parsed.observations.map(observation=>{
   const citations=observation.citations.flatMap(ref=>{
    const doc=snapshot.documents.find(d=>d.id===ref.documentId);
-   if(!doc||ref.endLine<ref.startLine||ref.endLine>doc.lineCount||ref.endLine>(visible.get(ref.documentId)??0))throw new RepositoryError('INVALID_CITATION','模型引用超出本次实际发送的资料行范围。');
-   const lines=doc.text.split('\n').slice(ref.startLine-1,ref.endLine),quote=lines.join('\n');
+   if(!doc||!visible.has(ref.documentId))throw new RepositoryError('INVALID_CITATION','模型引用了本次未发送的资料。');
+   // The model may reverse the endpoints. Validate BOTH against the original visible window first.
+   const startLine=Math.min(ref.startLine,ref.endLine),endLine=Math.max(ref.startLine,ref.endLine);
+   if(endLine>doc.lineCount||endLine>visible.get(ref.documentId)!)throw new RepositoryError('INVALID_CITATION','模型引用超出本次实际发送的资料行范围；没有裁剪或猜补引用。');
+   const lines=doc.text.split('\n').slice(startLine-1,endLine),quote=lines.join('\n');
    if(ref.quote!==undefined&&ref.quote.trim()!==quote.trim())throw new RepositoryError('INVALID_QUOTE','分析引用与资料原文不一致。');
-   return splitSourceRange(ref.documentId,lines,ref.startLine);
+   return splitSourceRange(ref.documentId,lines,startLine);
   });
   if(citations.length>5)throw new RepositoryError('CITATION_RANGE_TOO_WIDE','引用范围过大，拆分后超过单条结论的 5 条引用上限。');
   return {...observation,citations};

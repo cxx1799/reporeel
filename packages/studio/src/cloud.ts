@@ -2,8 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { analyzeWithModel,analysisInput } from '@reporeel/repository';
+import { analyzeWithModel,analysisInput,parseModelJson } from '@reporeel/repository';
 import type { Snapshot,Analysis } from '@reporeel/repository';
+import {evidenceOutline} from './evidence-outline';
 import {fitWholeSentences} from './compact';
 import {scriptBudget} from '@reporeel/storyboard';
 import { outlineSchema,StudioError,type Options,type Outline } from './schema';
@@ -60,17 +61,17 @@ export async function generateCloudOutline(root:string,snapshot:Snapshot,analysi
 
  const data={repository:snapshot.repository,observations:analysis.observations.map(o=>({...o,citations:o.citations.map(c=>({...c,quote:c.quote.slice(0,1400)}))})),unknowns:analysis.unknowns};
  const input=JSON.stringify(data);if(Buffer.byteLength(input)>60000)throw new StudioError('MODEL_INPUT_LIMIT','用于改写的证据超过 60KB，请减少采集范围。');
- return paidTask(root,settings,'script',textReserve(system+input),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:{type:'json_schema',json_schema:{name:'short_video_outline',strict:true,schema}},max_tokens:4000,temperature:.6},false,fetcher);let raw='';try{raw=await response.text();if(raw.length>100000)throw new Error();const data=JSON.parse(raw);return validateCloudOutline(normalizeCloudOutlineIds(JSON.parse(data.choices[0].message.content)),analysis,options,{allowOverBudget:true});}catch(error){await modelDiagnostic(root,settings,'script',raw,error).catch(()=>{});if(error instanceof StudioError)throw error;throw new StudioError('MODEL_OUTPUT','模型输出格式无效，稿件未被覆盖；未自动重试。',502);}});
+ return paidTask(root,settings,'script',textReserve(system+input),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:{type:'json_schema',json_schema:{name:'short_video_outline',strict:true,schema}},max_tokens:4000,temperature:.6},false,fetcher);let raw='';try{raw=await response.text();if(raw.length>100000)throw new Error();const data=JSON.parse(raw);return validateCloudOutline(normalizeCloudOutlineIds(parseModelJson(data.choices[0].message.content)),analysis,options,{allowOverBudget:true});}catch(error){await modelDiagnostic(root,settings,'script',raw,error).catch(()=>{});return validateCloudOutline(evidenceOutline(snapshot,analysis,options),analysis,options);}});
 }
 
 export async function analyzeCloudRepository(root:string,snapshot:Snapshot,fetcher:typeof fetch=fetch,config?:CloudSettings):Promise<Analysis>{
  const settings=requireCloud(config??await readCloudSettings(root));const prompt=analysisInput(snapshot,16000,8);
  if(Buffer.byteLength(prompt.system+prompt.input)>60000)throw new StudioError('MODEL_INPUT_LIMIT','仓库理解输入超过 60KB，请减少文件数量。');
- return paidTask(root,settings,'analysis',textReserve(prompt.system+prompt.input,3000),()=>analyzeWithModel(snapshot,{apiKey:settings.apiKey,baseUrl:cloudOrigin(settings)+'/compatible-mode/v1',model:'qwen-plus',maxCharacters:16000,maxInputBytes:60000,enableThinking:false,structuredOutput:true,maxOutputTokens:3000,maxObservations:8,timeoutMs:180000,fetcher,onInvalidOutput:async(raw,reason)=>{const folder=path.join(root,'storage/private/model-diagnostics');await fs.mkdir(folder,{recursive:true,mode:0o700});await fs.writeFile(path.join(folder,randomUUID()+'.json'),JSON.stringify({stage:'analysis',raw:raw.replaceAll(settings.apiKey,'[REDACTED]'),reason:reason.replaceAll(settings.apiKey,'[REDACTED]').slice(0,2000),createdAt:new Date().toISOString()}),{mode:0o600});}}));
+ return paidTask(root,settings,'analysis',textReserve(prompt.system+prompt.input,3000),()=>analyzeWithModel(snapshot,{apiKey:settings.apiKey,baseUrl:cloudOrigin(settings)+'/compatible-mode/v1',model:'qwen-plus',maxCharacters:16000,maxInputBytes:60000,enableThinking:false,structuredOutput:true,maxOutputTokens:3000,maxObservations:8,timeoutMs:180000,fetcher,onInvalidOutput:async(raw,reason,context)=>{const folder=path.join(root,'storage/private/model-diagnostics');await fs.mkdir(folder,{recursive:true,mode:0o700});await fs.writeFile(path.join(folder,randomUUID()+'.json'),JSON.stringify({stage:'analysis',context,raw:raw.replaceAll(settings.apiKey,'[REDACTED]'),reason:reason.replaceAll(settings.apiKey,'[REDACTED]').slice(0,2000),createdAt:new Date().toISOString()}),{mode:0o600});}}));
 }
 export async function cloudJson<T=unknown>(root:string,stage:'storyboard',system:string,input:unknown,fetcher:typeof fetch=fetch,validate:(raw:unknown)=>T=(raw)=>raw as T):Promise<T>{
  const settings=requireCloud(await readCloudSettings(root));const text=JSON.stringify(input);if(Buffer.byteLength(system+text)>60000)throw new StudioError('MODEL_INPUT_LIMIT','分镜规划输入超过 60KB，请精简大纲。');
- return paidTask(root,settings,stage,textReserve(system+text),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:text}],response_format:{type:'json_object'},max_tokens:4000,temperature:.6},false,fetcher);let data='';try{data=await response.text();if(data.length>100000)throw new Error();return validate(JSON.parse(JSON.parse(data).choices[0].message.content));}catch(error){await modelDiagnostic(root,settings,'storyboard',data,error).catch(()=>{});if(error instanceof StudioError)throw error;throw new StudioError('MODEL_OUTPUT','模型分镜输出格式无效；原稿未覆盖，未自动重试。',502);}});
+ return paidTask(root,settings,stage,textReserve(system+text),async()=>{const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:text}],response_format:{type:'json_object'},max_tokens:4000,temperature:.6},false,fetcher);let data='';try{data=await response.text();if(data.length>100000)throw new Error();return validate(parseModelJson(JSON.parse(data).choices[0].message.content));}catch(error){await modelDiagnostic(root,settings,'storyboard',data,error).catch(()=>{});if(error instanceof StudioError)throw error;throw new StudioError('MODEL_OUTPUT','模型分镜输出格式无效；原稿未覆盖，未自动重试。',502);}});
 }
 
 
@@ -88,7 +89,7 @@ export async function compactCloudOutline(root:string,analysis:Analysis,options:
  if(Buffer.byteLength(system+input)>60000)throw new StudioError('MODEL_INPUT_LIMIT','用于压缩的稿件与证据超过 60KB，请减少内容。');
  return paidTask(root,settings,'script',textReserve(system+input),async()=>{
   const response=await cloudPost(settings,'/compatible-mode/v1/chat/completions',{model:'qwen-plus',enable_thinking:false,messages:[{role:'system',content:system},{role:'user',content:input}],response_format:{type:'json_schema',json_schema:{name:'compact_narration',strict:true,schema}},max_tokens:2500,temperature:.3},false,fetcher);
-  let raw='';try{raw=await response.text();if(raw.length>100000)throw new Error();const result=resultSchema.parse(JSON.parse(JSON.parse(raw).choices[0].message.content));
+  let raw='';try{raw=await response.text();if(raw.length>100000)throw new Error();const result=resultSchema.parse(parseModelJson(JSON.parse(raw).choices[0].message.content));
    const candidate={...original,points:original.points.map(p=>({...p,summary:result.summaries[p.id]}))};const fitted=fitWholeSentences(candidate,budget.limit,original);if(!fitted)throw new StudioError('MODEL_COMPACT','完整句子仍无法满足预算；原稿保留，未自动重试。',502);return validateCloudOutline(fitted,analysis,options);
   }catch(error){await modelDiagnostic(root,settings,'compact-script',raw,error).catch(()=>{});if(error instanceof StudioError)throw error;throw new StudioError('MODEL_COMPACT','压缩结果不符合字数或结构要求；原稿保留，未自动重试。',502);}
  });

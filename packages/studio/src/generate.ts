@@ -1,13 +1,10 @@
-import { storyboardSchema,type Storyboard,type Scene } from '@reporeel/storyboard';
+import { splitNarration,storyboardSchema,type Storyboard,type Scene } from '@reporeel/storyboard';
 import type { Snapshot,Analysis,Observation } from '@reporeel/repository';
 import { outlineSchema,type Outline,type Options,StudioError } from './schema';
 export const audienceLabel={beginner:'初学者',developer:'工程师',stakeholder:'项目介绍听众'};
 export function clip(value:string,max:number){return value.length<=max?value:value.slice(0,max-1)+'…';}
-export function captions(text:string):string[]{
- const chunks:string[]=[];let rest=text.trim();
- while(rest){if(rest.length<=30){chunks.push(rest);break;}let end=30;for(let i=29;i>=12;i--)if(/[，。！？；,.!?;\s]/.test(rest[i])){end=i+1;break;}chunks.push(rest.slice(0,end).trim());rest=rest.slice(end).trim();}
- return chunks.filter(Boolean);
-}
+export const captions=splitNarration;
+
 function purposeText(observation:Observation|undefined){
  const text=observation?.citations.map(c=>c.quote).join(' ').replace(/\s+/g,' ')??'';
  if(/command.line.interfaces?/i.test(text))return '项目说明聚焦于命令行界面的构建。画面保留原文，便于核对用途。';

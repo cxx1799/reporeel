@@ -90,7 +90,7 @@ test('invalid model output and HTTP failures are not retried or accepted',async(
 });
 test('model cannot cite documents it was not sent',async()=>{
  const data=await snapshot();const baseline=extractAnalysis(data);
- await assert.rejects(analyzeWithModel(data,{apiKey:'not-real',model:'mock',maxCharacters:1,fetcher:async()=>json({choices:[{message:{content:JSON.stringify({observations:baseline.observations,unknowns:baseline.unknowns})}}]})}),/校验失败/);
+ await assert.rejects(analyzeWithModel(data,{apiKey:'not-real',model:'mock',maxCharacters:1,fetcher:async()=>json({choices:[{message:{content:JSON.stringify({observations:baseline.observations,unknowns:baseline.unknowns})}}]})}),/未调用模型/);
 });
 
 test('small sample budgets still reserve core source; example configs are not main configs',()=>{
@@ -208,7 +208,38 @@ test('strict analysis requests constrain categories and visible sources, with le
 test('invalid categories and source errors have distinct safe messages and never retry',async()=>{
  const data=await snapshot(),base=extractAnalysis(data);
  for(const problem of ['category','quote']){let calls=0,diagnostics=0;const raw=structuredClone(base) as any;if(problem==='category')raw.observations[0].category='unsupported';else raw.observations[0].citations[0].quote='forged';
- await assert.rejects(analyzeWithModel(data,{apiKey:'not-real',model:'mock',fetcher:async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({observations:raw.observations,unknowns:raw.unknowns})}}]});},onInvalidOutput:async()=>{diagnostics++;}}),(e:unknown)=>e instanceof RepositoryError&&e.code==='INVALID_MODEL_OUTPUT'&&e.message.includes(problem==='category'?'结论分类':'原文不一致'));
+ const result=await analyzeWithModel(data,{apiKey:'not-real',model:'mock',fetcher:async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({observations:raw.observations,unknowns:raw.unknowns})}}]});},onInvalidOutput:async()=>{diagnostics++;}});
+ assert.equal(result.quality,'partial');assert.equal(result.observations.length,base.observations.length-1);assert.ok(result.rejectedObservations![0].reason.includes(problem==='category'?'结论分类':'原文不一致'));assert.ok(!result.observations.some(o=>o.id===base.observations[0].id));
  assert.equal(calls,1);assert.equal(diagnostics,1);
  }
+});
+
+test('reversed model ranges normalize only when both endpoints were visible, with exact quotes retained',async()=>{
+ const {hydrateModelCitations}=await import('../src/schema');const data=await snapshot(),doc=data.documents[0],visible=new Map([[doc.id,doc.lineCount]]),ref={documentId:doc.id,startLine:3,endLine:1};
+ const raw={observations:[{id:'range',kind:'fact',category:'purpose',text:'原文观察',citations:[ref]}],unknowns:['需审核。']};const original=structuredClone(raw);
+ const result=hydrateModelCitations(raw,data,visible),citation=result.observations[0].citations[0];assert.equal(citation.startLine,1);assert.equal(citation.endLine,3);assert.equal(citation.quote,doc.text.split('\n').slice(0,3).join('\n'));assert.deepEqual(raw,original);
+ assert.throws(()=>hydrateModelCitations(raw,data,new Map([[doc.id,2]])),(e:unknown)=>e instanceof RepositoryError&&e.message.includes('超出'));assert.throws(()=>hydrateModelCitations(raw,data,new Map()),(e:unknown)=>e instanceof RepositoryError&&e.message.includes('未发送'));
+ assert.throws(()=>hydrateModelCitations({...raw,observations:[{...raw.observations[0],citations:[{...ref,quote:'forged'}]}]},data,visible));
+ assert.throws(()=>hydrateModelCitations({...raw,observations:[{...raw.observations[0],citations:[{...ref,startLine:doc.lineCount+1}]}]},data,visible));
+});
+
+test('model documents expose exact visible bounds and requests cap line values to sent content',async()=>{
+ const {analysisInput}=await import('../src/analyze');const data=await snapshot(),input=analysisInput(data,90,8),payload=JSON.parse(input.input);for(const doc of payload.documents){assert.equal(doc.startLine,1);assert.equal(doc.endLine,doc.numberedText.split('\n').length);assert.equal(input.visible.get(doc.id),doc.endLine);}
+ const baseline=extractAnalysis(data);let calls=0;const result=await analyzeWithModel(data,{apiKey:'not-real',model:'mock',structuredOutput:true,fetcher:async(_url,init)=>{calls++;const request=JSON.parse(init!.body as string),sent=JSON.parse(request.messages[1].content).documents,maximum=Math.max(...sent.map((d:any)=>d.endLine)),range=request.response_format.json_schema.schema.properties.observations.items.properties.citations.items.properties;assert.equal(range.startLine.maximum,maximum);assert.equal(range.endLine.maximum,maximum);
+ const doc=data.documents[0];return Response.json({choices:[{message:{content:JSON.stringify({observations:[{...baseline.observations[0],citations:[{documentId:doc.id,startLine:3,endLine:1}]}],unknowns:['需要核对。']})}}]});}});assert.equal(calls,1);assert.ok(result.warnings.some(w=>w.includes('1 处')&&w.includes('倒置')));
+});
+
+test('root canonical README is selected before language translations without excluding other categories',()=>{
+ const make=(path:string)=>({path,type:'blob',mode:'100644',sha,size:50});const selected=selectFiles(['README.ar.md','README.de.md','README.md','src/main.py','pyproject.toml','docs/README.md'].map(make),limitsSchema.parse({maxFiles:3})).selected;
+ assert.equal(selected[0].path,'README.md');assert.ok(selected.some(e=>e.path==='src/main.py'));assert.ok(selected.some(e=>e.path==='pyproject.toml'));
+ const translated=selectFiles(['README.zh-CN.md','README.ar.md'].map(make),limitsSchema.parse({maxFiles:3}));assert.equal(translated.selected.length,2);
+});
+
+test('analysis compatibility isolates invalid evidence, fails all-invalid, and parses only complete JSON fences',async()=>{
+ const {reviewModelAnalysis,parseModelJson}=await import('../src/model-output'),{analysisInput}=await import('../src/analyze'),data=await snapshot(),base=extractAnalysis(data),visible=analysisInput(data).visible;
+ const valid=structuredClone(base.observations[0]);const invalid={...structuredClone(valid),id:'bad',citations:[{documentId:'invented',startLine:1,endLine:1}]};
+ const reviewed=reviewModelAnalysis({observations:[valid,invalid,{...valid,id:valid.id}],unknowns:[]},data,visible);
+ assert.equal(reviewed.quality,'partial');assert.equal(reviewed.observations.length,2);assert.equal(new Set(reviewed.observations.map(o=>o.id)).size,2);assert.equal(reviewed.rejected.length,1);assert.ok(reviewed.unknowns.length);assert.throws(()=>reviewModelAnalysis({observations:[invalid]},data,visible));
+ assert.deepEqual(parseModelJson('```json\n{"a":1}\n```'),{a:1});for(const text of ['prefix {"a":1}','{"a":','```json\n{"a":1}'])assert.throws(()=>parseModelJson(text));
+ const balanced=analysisInput(data,400).visible;assert.ok(balanced.size>=2);assert.ok([...balanced.values()].every(n=>n>0));
 });
