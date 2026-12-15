@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';import {z} from 'zod';import fs from 'node:fs/promises';import path from 'node:path';import sharp from 'sharp';
-import {GithubClient,repositoryTree,discoverBranding,type Snapshot} from '@reporeel/repository';
+import {GithubClient,repositoryTree,discoverBranding,isProjectLogoPath,type Snapshot} from '@reporeel/repository';
 import {createVideoTheme,defaultVideoTheme,toHsl,hsl,type VideoTheme} from '@reporeel/storyboard';
 import type {StudioAsset} from './schema';
 type ColorSignal={color:string;weight:number;path:string;url?:string;method:'style'|'logo'|'image'};
@@ -32,6 +32,7 @@ export async function inferRepositoryTheme(root:string,snapshot:Snapshot,assets:
  }
 
  if(options.allowNetwork){for(const item of candidates){
+  if(item.kind==='logo'&&!isProjectLogoPath(item.path,repo.name))continue;
   if(snapshot.documents.some(d=>d.path===item.path)||item.path.startsWith('/')||item.path.includes('\\')||item.path.split('/').some(p=>!p||p==='.'||p==='..'))continue;
   try{const buffer=await client.bytes(`https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${repo.commitSha}/${item.path.split('/').map(encodeURIComponent).join('/')}`,200000);let colors:{color:string;weight:number}[];
    if(item.kind==='style')colors=styleColors(new TextDecoder('utf-8',{fatal:true}).decode(buffer));
@@ -40,7 +41,7 @@ export async function inferRepositoryTheme(root:string,snapshot:Snapshot,assets:
    for(const c of colors)signals.push({...c,path:item.path,url:sourceUrl(item.path),method:item.kind});
   }catch{/* Optional branding input cannot block project creation. */}
  }}
- for(const asset of assets.filter(a=>a.origin==='repository').slice(0,6)){
+ for(const asset of assets.filter(a=>a.origin==='repository'&&a.mediaRole==='project'&&a.sourceCommitSha===repo.commitSha).slice(0,6)){
   try{const requested=path.resolve(root,asset.posterPath??asset.path);const resolved=await fs.realpath(requested),base=await fs.realpath(root);if(!resolved.startsWith(base+path.sep))continue;for(const c of await imageColors(resolved))signals.push({...c,weight:c.weight*(asset.sourceDocument?12:2),path:asset.sourcePath??asset.path,url:asset.sourceUrl,method:'image'});}catch{}
  }
  if(!signals.length)return structuredClone(defaultVideoTheme);

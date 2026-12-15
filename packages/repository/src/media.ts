@@ -64,10 +64,18 @@ export async function repositoryMediaCandidates(snapshot:Snapshot,client=new Git
  return discoverMedia(inventory.tree,snapshot.documents,snapshot.repository);
 }
 
+// A partner's named logo is not evidence of this repository's own brand.
+export function isProjectLogoPath(file:string,repositoryName=''){
+ if(/(^|\/)(partners?|sponsors?|integrations?|third[-_]party|vendor)(\/|$)/i.test(file))return false;
+ const stem=(file.split('/').at(-1)??'').replace(/\.[^.]+$/,'').toLowerCase(),key=repositoryName.toLowerCase().replace(/[^a-z0-9]/g,'');
+ if(key&&(key.length>=4?stem.replace(/[^a-z0-9]/g,'').includes(key):stem.split(/[^a-z0-9]+/).includes(key)))return true;
+ return /^(?:logo|brand)(?:[-_.](?:dark|light|white|black|mono|color|horizontal|vertical|full|small|large|icon|mark|[0-9]+))*$/.test(stem);
+}
+
 export function discoverBranding(tree:{path:string;type:string;mode:string;size?:number}[],repositoryName=''){
  const safe=tree.filter(e=>e.type==='blob'&&e.mode!=='120000'&&(e.size??0)<=200000&&!/(^|\/)(node_modules|vendor|dist|build|tests?|fixtures?)(\/|$)/i.test(e.path)&&!e.path.includes('\\')&&!e.path.split('/').some(p=>!p||p==='..'||p==='.'));
  const styles=safe.filter(e=>/(^|\/)(theme|colors?|brand|globals?|index|app)(?:[-.][^/]*)?\.(css|scss|sass)$|tailwind\.config\.[cm]?[jt]s$/i.test(e.path)).sort((a,b)=>a.path.split('/').length-b.path.split('/').length||a.path.localeCompare(b.path));
  const repoKey=repositoryName.toLowerCase().replace(/[^a-z0-9]/g,'');const belongs=(p:string)=>repoKey&&p.split('/').at(-1)!.toLowerCase().replace(/[^a-z0-9]/g,'').includes(repoKey)?0:1;
- const logos=safe.filter(e=>/(^|[\/_.-])(logo|brand)([_.-]|$)/i.test(e.path)&&/\.(svg|png|webp|jpe?g)$/i.test(e.path)).sort((a,b)=>belongs(a.path)-belongs(b.path)||Number(/white|black|mono|dark|light/i.test(a.path))-Number(/white|black|mono|dark|light/i.test(b.path))||a.path.length-b.path.length||a.path.localeCompare(b.path));
+ const logos=safe.filter(e=>isProjectLogoPath(e.path,repositoryName)&&/(^|[\/_.-])(logo|brand)([_.-]|$)/i.test(e.path)&&/\.(svg|png|webp|jpe?g)$/i.test(e.path)).sort((a,b)=>belongs(a.path)-belongs(b.path)||Number(/white|black|mono|dark|light/i.test(a.path))-Number(/white|black|mono|dark|light/i.test(b.path))||a.path.length-b.path.length||a.path.localeCompare(b.path));
  return [...styles.slice(0,2).map(e=>({path:e.path,kind:'style' as const})),...logos.slice(0,2).map(e=>({path:e.path,kind:'logo' as const}))];
 }

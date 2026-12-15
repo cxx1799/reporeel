@@ -19,8 +19,26 @@ export async function readSpeechStream(response:Response):Promise<SpeechData>{
  return {pcm:Buffer.concat(chunks),words:result,requestId};
 }
 export function speechCaptions(words:Word[],frames:number,fps=30):Caption[]{
- const groups:{text:string;start:number}[]=[];let group:{text:string;start:number}|undefined;
- for(const word of words){if(word.text.length>30)throw new Error('Speech subtitle word exceeds layout limit');if(!group||group.text.length+word.text.length>30||/[。！？.!?]$/.test(group.text)){group={text:word.text,start:Math.floor(word.begin_time/1000*fps)};groups.push(group);}else group.text+=word.text;}
+ // Select timestamp-word boundaries with sentence/word lookahead, instead of filling
+ // 30 characters greedily and leaving punctuation or a final syllable on its own.
+ if(!words.length)throw new Error('Missing subtitle timing');
+ if(words.some(w=>w.text.length>30))throw new Error('Speech subtitle word exceeds layout limit');
+ const joined=words.map(w=>w.text).join(''),offsets=[0];for(const word of words)offsets.push(offsets.at(-1)!+word.text.length);
+ const linguistic=new Set<number>([0,joined.length]);for(const part of new Intl.Segmenter('zh',{granularity:'word'}).segment(joined))linguistic.add(part.index+part.segment.length);
+ const protectedSpans=[...joined.matchAll(/\b(?:[A-Za-z]\s+){1,}[A-Za-z]\b|[A-Za-z0-9_-]+(?:(?:点|[./])[A-Za-z0-9_-]+)+/g)].map(m=>[m.index!,m.index!+m[0].length]);
+ const timedBoundaries=new Set(offsets),sentenceStops=[...joined.matchAll(/(?:[。！？!?]|\.(?=\s|$))[”’"']*/g)].map(m=>m.index!+m[0].length).filter(n=>timedBoundaries.has(n));
+ const closing=/^[\s]*[，。！？；：、,.!?;:）)”’]/;
+ const costs=Array(words.length+1).fill(Infinity),next=Array(words.length+1).fill(-1);costs[words.length]=0;
+ for(let i=words.length-1;i>=0;i--){for(let j=i+1;j<=words.length;j++){
+  const text=joined.slice(offsets[i],offsets[j]),length=text.length;if(length>30||sentenceStops.some(n=>offsets[i]<n&&n<offsets[j]))break;
+  if(j<words.length&&closing.test(joined.slice(offsets[j])))continue;
+  const safe=linguistic.has(offsets[j])&&!protectedSpans.some(([a,b])=>a<offsets[j]&&offsets[j]<b);
+  const terminal=/[。！？.!?][”’"']?$/.test(text.trimEnd()),pause=/[，；：、,;:]$/.test(text.trimEnd());
+  const cost=costs[j]+10+(safe?0:1000)+(terminal?0:pause?4:14)+(length<6?100:length<10?12:0)+Math.pow((length-22)/12,2);
+  if(cost<costs[i]){costs[i]=cost;next[i]=j;}
+ }}
+ if(next[0]<0)throw new Error('Speech subtitles cannot fit without separating punctuation');
+ const groups:{text:string;start:number}[]=[];for(let i=0;i<words.length;){const j=next[i];if(j<=i)throw new Error('Invalid speech subtitle partition');groups.push({text:joined.slice(offsets[i],offsets[j]),start:Math.floor(words[i].begin_time/1000*fps)});i=j;}
  if(!groups.length||groups.length>frames)throw new Error('Missing subtitle timing');
  const result:Caption[]=[];let cursor=0;for(let i=0;i<groups.length;i++){const end=i===groups.length-1?frames:Math.max(cursor+1,Math.min(frames-(groups.length-i-1),groups[i+1].start));result.push({text:groups[i].text,startFrame:cursor,endFrame:end});cursor=end;}return result;
 }
